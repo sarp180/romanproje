@@ -116,17 +116,11 @@
         <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span>Haritaya dön</span>
       </button>
     </header>
-    <div class="period-stage" id="period-stage" tabindex="0" aria-label="Sanal dönem sahnesi. Sürükleyerek etrafına bak; W, A, S, D ya da ok tuşlarıyla yürü.">
+    <div class="period-stage" id="period-stage" tabindex="0" aria-label="Sanal dönem sahnesi. Sürükleyerek ya da ok tuşlarıyla etrafına bak; artı ve eksi tuşlarıyla yakınlaş.">
       <canvas class="period-canvas" id="period-canvas"></canvas>
       <div class="period-spots" id="period-spots"></div>
       <div class="period-fade" id="period-fade" aria-hidden="true"></div>
-      <p class="period-hint" id="period-hint">Sürükleyerek bak · WASD, ok tuşları ya da düğmelerle yürü</p>
-      <div class="period-move" id="period-move" role="group" aria-label="Yürüme">
-        <button type="button" class="mv-left" data-mv="left" aria-label="Sola dön" title="Sola dön"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
-        <button type="button" class="mv-fwd" data-mv="fwd" aria-label="İleri" title="İleri"><svg class="icon" aria-hidden="true"><use href="#i-step"/></svg></button>
-        <button type="button" class="mv-right" data-mv="right" aria-label="Sağa dön" title="Sağa dön"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
-        <button type="button" class="mv-back" data-mv="back" aria-label="Geri" title="Geri"><svg class="icon icon-flip" aria-hidden="true"><use href="#i-step"/></svg></button>
-      </div>
+      <p class="period-hint" id="period-hint">Sürükleyerek etrafına bak · tekerlek ya da iki parmakla yakınlaş</p>
       <aside class="period-card" id="period-card" aria-labelledby="period-card-title" hidden></aside>
     </div>
     <p class="viewer-note">Tarihî arşiv verileriyle kurgulanmış sanal dönem sahnesi. Mekânlar temsilî canlandırmadır; bilgi noktalarındaki metinler tarihî kaynaklara dayanır.</p>

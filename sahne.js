@@ -1,4 +1,4 @@
-// Dönemde Gez: Three.js ile içinde yürünebilen 3B dönem sahnesi.
+// Dönemde Gez: Three.js ile sabit bakış noktalarından 360° incelenen 3B dönem sahnesi.
 // Sahne verisi data.js içindeki her durağın `donemSahnesi` alanından gelir;
 // her bakış noktasının `tur` alanı aşağıdaki BUILD tablosundan bir mekân kurar.
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
@@ -11,6 +11,7 @@ const EYE = 1.65;
 
 let T, renderer, scene, camera, sky, clock, raf = 0, maxAniso = 4;
 let BOX, CYL, CYL6, SPH, HEMI, CONE, ARCH, POINTED, PLANE, TORUS, CROWNS, UP, pmrem;
+let TAPER, BASE, LANT, HEXCONE, LIMB;
 const ENVS = new Map();
 let S = null; // açık sahnenin durumu
 let G = null; // kurulmakta olan dünya
@@ -20,8 +21,8 @@ export async function openScene(stop, ctx) {
   T ??= await import(CDN);
   if (!renderer) setup();
   S = {
-    stop, ctx, i: -1, pos: new T.Vector3(), yaw: 0, pitch: 0, fov: 70, fovAnim: 0, vyaw: 0,
-    drag: null, pinch: null, pointers: new Map(), keys: new Set(), hold: new Set(),
+    stop, ctx, i: -1, pos: new T.Vector3(), yaw: 0, pitch: 0, ty: 0, tp: 0, fov: 70, tf: 70, fovAnim: 0, vyaw: 0,
+    drag: null, pinch: null, pointers: new Map(), keys: new Set(),
     motion: false, q: null, spots: [], near: new Set(), cardAuto: null, busy: false, world: null
   };
   $('#period-title').textContent = stop.baslik;
@@ -72,6 +73,11 @@ function setup() {
   CROWNS = [1, 2, 3].map(blob);
   PLANE = new T.PlaneGeometry(1, 1);
   TORUS = new T.TorusGeometry(0.5, 0.1, 8, 24);
+  TAPER = new T.CylinderGeometry(0.035, 0.05, 1, 12);      // incelen fener direği
+  BASE = new T.CylinderGeometry(0.4, 0.5, 1, 16);           // kaide
+  LANT = new T.CylinderGeometry(0.3, 0.2, 1, 6, 1, true);   // aşağı daralan altıgen fener camı
+  HEXCONE = new T.ConeGeometry(0.5, 1, 6);
+  LIMB = new T.CylinderGeometry(0.6, 1, 1, 8).translate(0, 0.5, 0); // tabanından büyüyen dal
   const sh = new T.Shape(); // sivri kemer
   sh.moveTo(-0.5, 0); sh.quadraticCurveTo(-0.5, 0.62, 0, 0.95); sh.quadraticCurveTo(0.5, 0.62, 0.5, 0); sh.lineTo(-0.5, 0);
   POINTED = new T.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.5);
@@ -79,11 +85,24 @@ function setup() {
 
   sky = new T.Mesh(new T.SphereGeometry(1200, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new T.Color() }, hor: { value: new T.Color() }, bot: { value: new T.Color() }, sun: { value: new T.Vector3(0, 1, 0) }, sunCol: { value: new T.Color() } },
+    uniforms: { top: { value: new T.Color() }, hor: { value: new T.Color() }, bot: { value: new T.Color() }, sun: { value: new T.Vector3(0, 1, 0) }, sunCol: { value: new T.Color() }, cloud: { value: 0 } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 top, hor, bot, sun, sunCol; varying vec3 vP;
+    fragmentShader: `uniform vec3 top, hor, bot, sun, sunCol; uniform float cloud; varying vec3 vP;
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * n2(p); p = p * 2.07 + 13.1; a *= 0.5; } return v; }
       void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(hor, top, pow(h, 0.55)) : mix(hor, bot, pow(-h, 0.35));
-        float s = max(dot(vP, normalize(sun)), 0.0); c += sunCol * (pow(s, 900.0) * 2.0 + pow(s, 12.0) * 0.18);
+        vec3 sd = normalize(sun); float s = max(dot(vP, sd), 0.0), cov = 0.0;
+        if (h > 0.0 && cloud > 0.0) { // katmanlı bulut örtüsü: güneş tarafında altın kenarlı, karşı tarafta koyu
+          vec2 uv = vP.xz / (h + 0.18) * 1.6;
+          float d = fbm(uv), d2 = fbm(uv * 2.3 + 4.0);
+          cov = smoothstep(0.78 - cloud * 0.42, 1.02 - cloud * 0.3, d * 0.75 + d2 * 0.35) * smoothstep(0.0, 0.12, h);
+          vec3 shade = mix(top * 0.7, hor * 0.62, 0.55) * (0.75 + 0.35 * d2);
+          shade += sunCol * pow(s, 5.0) * 0.55 * (1.0 - d2);
+          c = mix(c, shade, cov);
+        }
+        c += sunCol * (pow(s, 900.0) * 2.0 * (1.0 - cov) + pow(s, 10.0) * 0.22);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -98,19 +117,12 @@ function setup() {
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onUp);
   stage.addEventListener('pointercancel', onUp);
-  stage.addEventListener('wheel', (e) => { e.preventDefault(); S.fov = clamp(S.fov + e.deltaY * 0.04, 35, 85); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); S.tf = clamp(S.tf + e.deltaY * 0.04, FOV_MIN, FOV_MAX); }, { passive: false });
 
   const dlg = $('#period');
   dlg.addEventListener('keydown', onKey);
   dlg.addEventListener('keyup', (e) => S?.keys.delete(e.key.toLowerCase()));
-  addEventListener('blur', () => { S?.keys.clear(); S?.hold.clear(); });
-
-  for (const b of document.querySelectorAll('#period-move [data-mv]')) {
-    const mv = b.dataset.mv;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); S.hold.add(mv); $('#period-hint').hidden = true; });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => S.hold.delete(mv));
-    b.addEventListener('click', (e) => { if (e.detail === 0) nudge(mv); }); // klavyeyle basıldığında tek adım
-  }
+  addEventListener('blur', () => S?.keys.clear());
 
   $('#period-spots').addEventListener('click', (e) => {
     const b = e.target.closest('.spot');
@@ -148,63 +160,33 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 
-// ---------- Bakış ve yürüyüş ----------
+// ---------- Bakış: sabit konumdan 360° ----------
+// Kamera bakış noktasında sabit durur; yalnızca baş çevrilir (sürükleme, ok tuşları, telefon hareketi) ve yakınlaşılır.
+const FOV_MIN = 30, FOV_MAX = 80, PITCH = 1.3;
 function loop() {
   raf = requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
-  move(dt);
-  syncWorld(S.world, false);
+  look(dt);
   camera.position.copy(S.pos);
   if (S.motion && S.q) camera.quaternion.copy(S.q);
-  else {
-    if (!S.drag && Math.abs(S.vyaw) > 1e-4) { S.yaw += S.vyaw; S.vyaw *= 0.9; }
-    S.pitch = clamp(S.pitch, -1.35, 1.35);
-    camera.rotation.set(S.pitch, S.yaw, 0, 'YXZ');
-  }
+  else camera.rotation.set(S.pitch, S.yaw, 0, 'YXZ');
   camera.fov = S.fov + S.fovAnim;
   camera.updateProjectionMatrix();
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   placeSpots();
-  proximity();
 }
-
-const heading = () => {
-  if (!S.motion) return S.yaw;
-  const v = new T.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  return Math.atan2(-v.x, -v.z);
-};
-
-function move(dt) {
-  const k = S.keys, h = S.hold;
-  let f = 0, st = 0, turn = 0;
-  if (k.has('w') || k.has('arrowup') || h.has('fwd')) f += 1;
-  if (k.has('s') || k.has('arrowdown') || h.has('back')) f -= 1;
-  if (k.has('a')) st -= 1;
-  if (k.has('d')) st += 1;
-  if (k.has('arrowleft') || k.has('q') || h.has('left')) turn += 1;
-  if (k.has('arrowright') || k.has('e') || h.has('right')) turn -= 1;
-  if (turn && !S.motion) S.yaw += turn * 1.7 * dt;
-  if (f || st) walk(f, st, (k.has('shift') ? 6.5 : 3.4) * dt);
-}
-function walk(f, st, dist) {
-  const yaw = heading();
-  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * st;
-  let dz = -Math.cos(yaw) * f - Math.sin(yaw) * st;
-  const l = Math.hypot(dx, dz) || 1;
-  dx = (dx / l) * dist; dz = (dz / l) * dist;
-  if (!blocked(S.pos.x + dx, S.pos.z)) S.pos.x += dx;
-  if (!blocked(S.pos.x, S.pos.z + dz)) S.pos.z += dz;
-}
-function nudge(mv) {
-  if (mv === 'left') S.yaw += 0.35;
-  else if (mv === 'right') S.yaw -= 0.35;
-  else walk(mv === 'fwd' ? 1 : -1, 0, 1.2);
-}
-function blocked(x, z) {
-  const W = S.world, b = W.bounds, r = 0.35;
-  if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) return true;
-  return W.col.some((c) => x > c[0] - r && x < c[1] + r && z > c[2] - r && z < c[3] + r);
+// Hedef açıya yumuşak yaklaşma: sürükleme bırakılınca hafif süzülür, klavyeyle akıcı döner.
+function look(dt) {
+  const k = S.keys;
+  S.ty += ((k.has('arrowleft') ? 1 : 0) - (k.has('arrowright') ? 1 : 0)) * 1.5 * dt;
+  S.tp += ((k.has('arrowup') ? 1 : 0) - (k.has('arrowdown') ? 1 : 0)) * 1.0 * dt;
+  if (!S.drag && Math.abs(S.vyaw) > 1e-4) { S.ty += S.vyaw; S.vyaw *= 0.9; }
+  S.tp = clamp(S.tp, -PITCH, PITCH);
+  const a = reduceMotion ? 1 : 1 - Math.exp(-dt * 13);
+  S.yaw += (S.ty - S.yaw) * a;
+  S.pitch += (S.tp - S.pitch) * a;
+  S.fov += (S.tf - S.fov) * a;
 }
 
 function onDown(e) {
@@ -213,7 +195,7 @@ function onDown(e) {
   S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (S.pointers.size === 2) {
     const [a, b] = [...S.pointers.values()];
-    S.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: S.fov };
+    S.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: S.tf };
     S.drag = null;
   } else S.drag = { x: e.clientX, y: e.clientY };
   S.vyaw = 0;
@@ -224,30 +206,30 @@ function onMove(e) {
   S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (S.pinch && S.pointers.size === 2) {
     const [a, b] = [...S.pointers.values()];
-    S.fov = clamp(S.pinch.fov * (S.pinch.d / Math.hypot(a.x - b.x, a.y - b.y)), 35, 85);
+    S.tf = clamp(S.pinch.fov * (S.pinch.d / Math.hypot(a.x - b.x, a.y - b.y)), FOV_MIN, FOV_MAX);
     return;
   }
   if (!S.drag || S.motion) return;
   const k = ((S.fov * PI) / 180 / $('#period-stage').clientHeight) * 1.1;
   const dx = (e.clientX - S.drag.x) * k, dy = (e.clientY - S.drag.y) * k;
-  S.yaw += dx; S.pitch += dy; S.vyaw = dx * 0.5;
+  S.ty += dx; S.tp = clamp(S.tp + dy, -PITCH, PITCH); S.vyaw = dx * 0.35;
   S.drag = { x: e.clientX, y: e.clientY };
 }
 function onUp(e) {
   S?.pointers.delete(e.pointerId);
   if (!S?.pointers.size) { S.drag = null; S.pinch = null; }
 }
-const MOVE_KEYS = ['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+const LOOK_KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
 function onKey(e) {
   if (e.target.closest('.period-card')) return;
   const key = e.key.toLowerCase();
-  if (MOVE_KEYS.includes(key)) {
-    if (key.startsWith('arrow')) e.preventDefault();
+  if (LOOK_KEYS.includes(key)) {
+    e.preventDefault();
     S.keys.add(key);
     $('#period-hint').hidden = true;
   }
-  if (key === '+' || key === '=') S.fov = clamp(S.fov - 5, 35, 85);
-  if (key === '-') S.fov = clamp(S.fov + 5, 35, 85);
+  if (key === '+' || key === '=') S.tf = clamp(S.tf - 6, FOV_MIN, FOV_MAX);
+  if (key === '-') S.tf = clamp(S.tf + 6, FOV_MIN, FOV_MAX);
 }
 
 // Cihaz yönelimi: telefonun hareketiyle bakış.
@@ -273,7 +255,7 @@ async function setMotion(on) {
     removeEventListener('deviceorientation', onOrient);
     if (S.motion) { // bakış yönünü sürükleme moduna aktar
       const v = new T.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-      S.yaw = Math.atan2(-v.x, -v.z); S.pitch = Math.asin(clamp(v.y, -1, 1));
+      S.yaw = S.ty = Math.atan2(-v.x, -v.z); S.pitch = S.tp = Math.asin(clamp(v.y, -1, 1));
     }
     S.q = null;
   }
@@ -304,7 +286,7 @@ async function showPoint(i, animate) {
 
   S.i = i;
   S.pos.set(W.start[0], EYE, W.start[1]);
-  S.yaw = W.start[2]; S.pitch = 0; S.vyaw = 0;
+  S.yaw = S.ty = W.start[2]; S.pitch = S.tp = W.start[3] ?? 0; S.vyaw = 0;
   syncWorld(W, true);
   $('#period-sub').textContent = `${[S.stop.sehir, S.stop.ulke].filter(Boolean).join(', ') || S.stop.yer} · ${S.stop.zaman} · ${i + 1}/${pts.length}. bakış noktası`;
   S.seen.add(i);
@@ -331,7 +313,7 @@ const tween = (ms, fn) => new Promise((res) => {
 function applyEnv(env) {
   const u = sky.material.uniforms;
   u.top.value.set(env.sky[0]); u.hor.value.set(env.sky[1]); u.bot.value.set(env.sky[2]);
-  u.sun.value.copy(env.sun); u.sunCol.value.set(env.sunCol);
+  u.sun.value.copy(env.sun); u.sunCol.value.set(env.sunCol); u.cloud.value = env.cloud || 0;
   sky.visible = !env.indoor;
   scene.fog = env.fog ? new T.FogExp2(env.fog[0], env.fog[1]) : null;
   scene.background = new T.Color(env.indoor ? '#120d09' : env.sky[1]);
@@ -386,22 +368,6 @@ function placeSpots() {
     if (show) {
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       el.classList.toggle('is-far', dist > 30 && s.at.y < 20);
-    }
-  });
-}
-
-// Bilgi noktasına yaklaşınca kart açılır, uzaklaşınca kendiliğinden kapanır; geçiş halkasına girilince sahne değişir.
-function proximity() {
-  if (S.busy) return;
-  S.spots.forEach((s, j) => {
-    const d = Math.hypot(s.at.x - S.pos.x, s.at.z - S.pos.z);
-    if (s.kind === 'go') { if (d < 1.3) showPoint(s.data.hedef, true); return; }
-    if (d < 3.2 && !S.near.has(j)) {
-      S.near.add(j);
-      if ($('#period-card').hidden) openCard(s, S.spotEls[j], true);
-    } else if (d > 5 && S.near.has(j)) {
-      S.near.delete(j);
-      if (S.cardAuto === j) closeCard(false);
     }
   });
 }
@@ -483,13 +449,6 @@ const V = (x, y, z) => new T.Vector3(x, y, z);
 function build(p, seed) {
   G = { group: new T.Group(), batch: new Map(), col: [], anchors: {}, lamps: [], lights: [], r: rng(seed), night: !!p.gece, bounds: [-50, 50, -50, 50], start: [0, 0, 0], env: null };
   (BUILD[p.tur] || BUILD.ulus)(p);
-  for (const g of p.gecisler || []) {
-    const a = G.anchors[g.nesne];
-    if (!a) continue;
-    const ring = new T.Mesh(new T.TorusGeometry(0.95, 0.05, 8, 48).rotateX(PI / 2), M.emit('#b8492c', 1.2));
-    ring.position.set(a.x, a.y + 0.03, a.z);
-    G.group.add(ring);
-  }
   flush();
   lights();
   const W = G;
@@ -555,11 +514,14 @@ function collide(x, z, w, d, ry = 0) {
 const frameAt = (x, y, z, ry = 0) => new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromAxisAngle(UP, ry), V(1, 1, 1));
 
 // ---------- Ortam ve ışık ----------
+// Bulutlu akşamüstü: alçak ve sıcak güneş, soğuk ortam ışığı, sisli derinlik; sokak lambaları yanmaya başlamış.
 function dayEnv(o = {}) {
   G.env = {
-    sky: ['#7f9db3', '#e4dccb', '#b3a487'], sun: V(-0.55, 0.62, -0.55).normalize(), sunCol: '#fff1d6',
-    fog: ['#ddd4c2', o.fog ?? 0.003], exposure: 0.95, kind: 'day', envI: 0.55
+    sky: ['#34404f', '#b39279', '#2c2621'], sun: V(-0.74, 0.17, -0.62).normalize(), sunCol: '#ffb276',
+    fog: ['#86766a', (o.fog ?? 0.003) * 1.6], exposure: 0.92, kind: 'day', envI: 0.42, cloud: 0.78,
+    envSky: ['#4a5462', '#9a826e', '#2e2620']
   };
+  G.dusk = true;
 }
 function nightEnv() {
   G.env = {
@@ -576,12 +538,12 @@ function indoorEnv(o = {}) {
 function lights() {
   const e = G.env, [sx, sz] = G.start, g = G.group;
   const span = e.indoor ? G.shadowSpan || 20 : Math.min(G.shadowSpan || 70, 50), c = G.shadowAt || [sx, sz];
-  const hemi = e.kind === 'day' ? new T.HemisphereLight('#e3e8ee', '#8c7a5c', 0.8)
+  const hemi = e.kind === 'day' ? new T.HemisphereLight('#8e9cb3', '#3d3127', 0.62)
     : e.kind === 'night' ? new T.HemisphereLight('#2b3350', '#1a130e', 0.28)
       : new T.HemisphereLight('#f3e6d0', '#4a3828', G.hemi ?? 0.7);
   g.add(hemi);
-  const sun = new T.DirectionalLight(e.kind === 'day' ? '#fff0d8' : e.kind === 'night' ? '#8fa2cc' : '#fff4e0',
-    e.kind === 'day' ? 2.8 : e.kind === 'night' ? 0.35 : G.sunI ?? 1.1);
+  const sun = new T.DirectionalLight(e.kind === 'day' ? '#ffc28e' : e.kind === 'night' ? '#8fa2cc' : '#fff4e0',
+    e.kind === 'day' ? 2.3 : e.kind === 'night' ? 0.35 : G.sunI ?? 1.1);
   sun.position.set(c[0] + e.sun.x * 150, e.sun.y * 150, c[1] + e.sun.z * 150);
   sun.target.position.set(c[0], 0, c[1]);
   sun.castShadow = true;
@@ -1097,9 +1059,9 @@ const M = {
   stone: (c = '#d8ccb2') => texd('ashlar', c, { bump: 1.8, rough: [0.55, 1] }),
   moloz: (c = '#ffffff') => texd('moloz', c, { bump: 2.6, rough: [0.6, 1] }),
   brick: (c = '#ffffff') => texd('brick', c, { bump: 1.6 }),
-  cobble: (c = '#ffffff') => texd('cobble', c, { bump: 2.6, rough: [0.4, 0.95] }),
-  setts: (c = '#ffffff') => texd('setts', c, { bump: 2, rough: [0.4, 0.9] }),
-  slabs: (c = '#ffffff') => texd('slabs', c, { bump: 1.4, rough: [0.5, 0.95] }),
+  cobble: (c = '#ffffff') => texd('cobble', c, { bump: 2.6, rough: [0.22, 0.9] }),
+  setts: (c = '#ffffff') => texd('setts', c, { bump: 2, rough: [0.2, 0.85] }),
+  slabs: (c = '#ffffff') => texd('slabs', c, { bump: 1.4, rough: [0.3, 0.9] }),
   roof: (c = '#ffffff') => texd('roof', c, { bump: 2.4, rough: [0.5, 0.95] }),
   slate: (c = '#ffffff') => texd('slate', c, { bump: 1.4, rough: [0.32, 0.8] }),
   wood: (c = '#ffffff') => texd('wood', c, { bump: 0.9, rough: [0.4, 0.85] }),
@@ -1110,6 +1072,7 @@ const M = {
   gravel: (c = '#ffffff') => texd('gravel', c, { bump: 1.8 }),
   dirt: (c = '#ffffff') => texd('dirt', c, { bump: 1.5 }),
   leaf: (c = '#ffffff') => texd('leaf', c, { bump: 2.5, rough: [0.5, 0.9] }),
+  foliage: (c = '#ffffff') => mat('foliage' + c, () => std({ map: leafCard(), color: c, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.82 })),
   bark: (c = '#ffffff') => texd('bark', c, { bump: 3 }),
   velvet: (c = '#ffffff') => texd('velvet', c, { bump: 0.4, rough: [0.85, 1] }),
   wallpaper: (c = '#ffffff') => texd('wallpaper', c, { bump: 0.3, rough: [0.5, 0.9] }),
@@ -1179,7 +1142,7 @@ function roofGeo(w, d, h, ix, iz) {
 }
 
 function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
-  const lit = G.night && G.r() < 0.42, vv = (G.r() * 4) | 0;
+  const lit = G.r() < (G.night ? 0.42 : G.dusk ? 0.22 : 0), vv = (G.r() * 4) | 0;
   const fr = M.paint(o.frame || '#efe9dc'), trim = o.trimMat || M.plaster(o.trim || '#eee6d6'), t = 0.08;
   const gm = lit ? M.winLit(vv) : M.win(vv);
   bx(gm, Ff, u, v + wh / 2, z0 + 0.02, ww, wh, 0.04, 0, false);
@@ -1232,7 +1195,7 @@ function doorAt(Ff, u, dw, dh, o = {}) {
 function shopAt(Ff, u, sw, fh, o = {}) {
   const gw = sw - 0.7, gh = fh * 0.62, base = 0.55;
   bx(M.wood('#3e2a1c'), Ff, u, base / 2, 0.06, gw + 0.2, base, 0.12);
-  bx(G.night && G.r() < 0.6 ? M.vitrinLit() : M.vitrin(), Ff, u, base + gh / 2, 0.03, gw, gh, 0.04, 0, false);
+  bx(G.r() < (G.night ? 0.6 : G.dusk ? 0.45 : 0) ? M.vitrinLit() : M.vitrin(), Ff, u, base + gh / 2, 0.03, gw, gh, 0.04, 0, false);
   for (let k = 0; k <= 3; k++) bx(M.wood('#3e2a1c'), Ff, u - gw / 2 + (k * gw) / 3, base + gh / 2, 0.07, 0.09, gh, 0.1, 0, false);
   bx(M.wood('#3e2a1c'), Ff, u, base + gh + 0.05, 0.07, gw + 0.2, 0.1, 0.12);
   put(BOX, o.text ? signMat(o.text, o.sign) : M.paint(o.sign || '#2b2620'), Ff, u, base + gh + 0.42, 0.06, gw + 0.2, 0.6, 0.1);
@@ -1349,7 +1312,7 @@ function roof(F, w, d, h, o, wall) {
     for (let i = 0; i < n; i++) { // çatı pencereleri
       const u = -w / 2 + (i + 0.5) * (w / n);
       bx(M.plaster(o.trim || '#efe8da'), F, u, h + 1.55, d / 2 - 0.35, 1.2, 1.7, 1.0);
-      bx(G.night && G.r() < 0.3 ? M.winLit(i % 4) : M.win(i % 4), F, u, h + 1.5, d / 2 + 0.16, 0.7, 1.05, 0.04, 0, false);
+      bx(G.r() < (G.night ? 0.3 : G.dusk ? 0.18 : 0) ? M.winLit(i % 4) : M.win(i % 4), F, u, h + 1.5, d / 2 + 0.16, 0.7, 1.05, 0.04, 0, false);
       bx(sl, F, u, h + 2.45, d / 2 - 0.35, 1.4, 0.14, 1.2);
     }
   } else {
@@ -1378,25 +1341,65 @@ function blob(seed) {
   geo.computeVertexNormals();
   return geo;
 }
+// Yaprak kartı dokusu: saydam zemin üzerinde üst üste binen tek tek yapraklar.
+let LEAFCARD = null;
+function leafCard() {
+  if (LEAFCARD) return LEAFCARD;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d'), r = rng('yaprak-karti');
+  for (let i = 0; i < 1500; i++) {
+    const a = r() * PI * 2, d = Math.pow(r(), 0.6) * 230, x = 256 + Math.cos(a) * d, y = 256 + Math.sin(a) * d * 0.9;
+    const l = 10 + r() * 14, t = r() * PI * 2, k = 0.55 + r() * 0.45;
+    g.save(); g.translate(x, y); g.rotate(t);
+    g.fillStyle = `rgb(${(96 + r() * 70) * k | 0},${(118 + r() * 66) * k | 0},${(58 + r() * 40) * k | 0})`;
+    g.beginPath(); g.ellipse(0, 0, l, l * 0.42, 0, 0, PI * 2); g.fill();
+    g.strokeStyle = 'rgba(30,40,18,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke();
+    g.restore();
+  }
+  LEAFCARD = new T.CanvasTexture(c); LEAFCARD.colorSpace = T.SRGBColorSpace; LEAFCARD.anisotropy = maxAniso;
+  return LEAFCARD;
+}
 function tree(x, z, s = 1, kind = 'yaprak') {
-  const r = G.r, bark = M.bark(kind === 'zeytin' ? '#b8ad9c' : '#ffffff');
-  const leaf = M.leaf(kind === 'zeytin' ? '#d4dcc6' : kind === 'cinar' ? '#c3cf9a' : G.night ? '#9aa680' : '#b8c08e');
-  const th = (kind === 'zeytin' ? 1.4 : 2.6) * s, tr = (kind === 'zeytin' ? 0.22 : 0.17) * s;
+  const r = G.r, bark = M.bark(kind === 'zeytin' ? '#a89d8c' : '#8e8478');
+  const tones = kind === 'zeytin' ? ['#b7c2a6', '#a3b092', '#c4ccb4'] : kind === 'cinar' ? ['#a9b47a', '#96a46c', '#b8b884'] : ['#93a068', '#7f8f5a', '#a6a872'];
+  const inner = M.leaf(kind === 'zeytin' ? '#7d876c' : '#5d6a40');
+  const clumps = [];
   if (kind === 'zeytin') {
-    put(CYL, bark, null, x, th / 2, z, tr * 2, th, tr * 2, 0.18, 0, 0.12);
-    put(CYL, bark, null, x + 0.25 * s, th * 0.8, z, tr * 1.3, th * 0.8, tr * 1.3, 0, 0, -0.5);
+    const th = 1.4 * s;
+    put(LIMB, bark, null, x, 0, z, 0.26 * s, th, 0.26 * s, 0.16, 0, 0.1);
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.7 + r(), tilt = 0.5 + r() * 0.35, len = (1.1 + r() * 0.5) * s;
+      put(LIMB, bark, null, x, th * 0.9, z, 0.12 * s, len, 0.12 * s, Math.sin(a) * tilt, 0, -Math.cos(a) * tilt);
+      clumps.push([x + Math.cos(a) * Math.sin(tilt) * len, th * 0.9 + Math.cos(tilt) * len + 0.3 * s, z + Math.sin(a) * Math.sin(tilt) * len, 0.95 * s]);
+    }
+    clumps.push([x, th + 1.3 * s, z, 1.1 * s]);
   } else {
-    cyl(bark, null, x, th / 2, z, tr, th);
-    for (const a of [0.8, 2.9, 4.8]) put(CYL, bark, null, x + Math.cos(a) * 0.5 * s, th + 0.5 * s, z + Math.sin(a) * 0.5 * s, tr, 1.4 * s, tr, Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+    const th = (2.8 + r() * 0.8) * s;
+    put(LIMB, bark, null, x, 0, z, 0.38 * s, th, 0.38 * s);
+    for (const a of [0, 2.1, 4.2]) put(LIMB, bark, null, x + Math.cos(a) * 0.12 * s, 0, z + Math.sin(a) * 0.12 * s, 0.14 * s, 0.5 * s, 0.14 * s, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); // kök çıkıntıları
+    const nb = 5 + ((r() * 2) | 0);
+    for (let k = 0; k < nb; k++) { // ana dallar ve uçlarında yaprak kümeleri
+      const a = (k / nb) * PI * 2 + r() * 0.6, tilt = 0.45 + r() * 0.4, len = (2.2 + r() * 1.2) * s, y0 = th * (0.82 + r() * 0.18);
+      put(LIMB, bark, null, x, y0, z, 0.15 * s, len, 0.15 * s, Math.sin(a) * tilt, 0, -Math.cos(a) * tilt);
+      const ex = x + Math.cos(a) * Math.sin(tilt) * len, ey = y0 + Math.cos(tilt) * len, ez = z + Math.sin(a) * Math.sin(tilt) * len;
+      for (let j = 0; j < 2; j++) {
+        const b = a + (j ? 0.7 : -0.7), t2 = tilt + 0.25, l2 = len * 0.45;
+        put(LIMB, bark, null, ex, ey - 0.15 * s, ez, 0.07 * s, l2, 0.07 * s, Math.sin(b) * t2, 0, -Math.cos(b) * t2);
+        clumps.push([ex + Math.cos(b) * Math.sin(t2) * l2, ey + Math.cos(t2) * l2, ez + Math.sin(b) * Math.sin(t2) * l2, (1.15 + r() * 0.5) * s]);
+      }
+      clumps.push([ex, ey + 0.4 * s, ez, (1.3 + r() * 0.4) * s]);
+    }
+    clumps.push([x, th + 3.0 * s, z, 1.9 * s]);
   }
-  const cy = kind === 'zeytin' ? th + 0.9 * s : th + 1.8 * s;
-  const n = kind === 'zeytin' ? 8 : 10, R = kind === 'zeytin' ? 1.05 : 1.3;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * PI * 2 + r(), rr = (k ? 0.7 + r() * 0.7 : 0) * s, sc = (R + r() * 0.6) * s * (k ? 1 : 1.4);
-    const flat = kind === 'zeytin' ? 0.6 : 0.85;
-    put(CROWNS[(r() * 3) | 0], leaf, null, x + Math.cos(a) * rr, cy + (r() - 0.3) * s * 0.9, z + Math.sin(a) * rr, sc * 1.7, sc * 1.7 * flat, sc * 1.7, 0, r() * 6, 0);
+  for (const [cx, cy, cz, R] of clumps) {
+    put(CROWNS[(r() * 3) | 0], inner, null, cx, cy, cz, R * 1.45, R * 1.2, R * 1.45, 0, r() * 6, 0); // gölgeli iç hacim
+    const n = 7 + ((r() * 3) | 0);
+    for (let k = 0; k < n; k++) {
+      const m = M.foliage(tones[(r() * 3) | 0]), sz = R * (1.5 + r() * 0.6);
+      put(PLANE, m, null, cx + (r() - 0.5) * R, cy + (r() - 0.4) * R * 0.8, cz + (r() - 0.5) * R, sz, sz, sz, r() * PI, r() * PI, r() * PI);
+    }
   }
-  collide(x, z, tr * 2 + 0.2, tr * 2 + 0.2);
+  collide(x, z, 0.6 * s, 0.6 * s);
 }
 function sapling(x, z) {
   const bark = M.bark(), wood = M.wood('#8a6a48');
@@ -1407,22 +1410,45 @@ function sapling(x, z) {
   collide(x, z, 0.8, 0.8);
 }
 function lamp(x, z, o = {}) {
-  const iron = M.iron(), h = o.h || 4.2, lit = G.night || o.lit;
-  cyl(iron, null, x, 0.35, z, 0.14, 0.7);
-  cyl(iron, null, x, h / 2, z, 0.06, h, CYL6);
-  for (const y of [0.9, h - 0.4]) cyl(iron, null, x, y, z, 0.09, 0.08);
-  bx(iron, null, x, h + 0.02, z, 0.5, 0.05, 0.5);
-  put(CYL6, lit ? M.emit('#ffd59a', 3) : M.glass(), null, x, h + 0.33, z, 0.4, 0.55, 0.4, 0, 0, 0, false);
-  put(CONE, iron, null, x, h + 0.75, z, 0.62, 0.35, 0.62);
-  if (lit) G.lamps.push(Object.assign(V(x, h + 0.3, z), { i: o.i ?? 16, d: 24 }));
-  collide(x, z, 0.3, 0.3);
+  const iron = M.iron('#22201d'), h = o.h || 4.2, lit = G.night || G.dusk || o.lit;
+  put(BASE, iron, null, x, 0.06, z, 0.52, 0.12, 0.52);
+  put(BASE, iron, null, x, 0.42, z, 0.34, 0.62, 0.34);
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * PI * 2; bx(iron, null, x + Math.cos(a) * 0.15, 0.42, z + Math.sin(a) * 0.15, 0.03, 0.5, 0.03, -a); } // yivler
+  put(SPH, iron, null, x, 0.8, z, 0.24, 0.1, 0.24);
+  put(TAPER, iron, null, x, 0.8 + (h - 0.8) / 2, z, 1, h - 0.8, 1);
+  for (const y of [1.5, h - 0.6]) put(TORUS, iron, null, x, y, z, 0.13, 0.13, 0.25, PI / 2, 0, 0);
+  bx(iron, null, x, h - 0.85, z, 0.86, 0.03, 0.03); // merdiven dayama kolu
+  for (const sx of [-1, 1]) put(SPH, iron, null, x + sx * 0.43, h - 0.85, z, 0.06, 0.06, 0.06);
+  const ly = h + 0.04, gh = 0.64;
+  put(CYL6, iron, null, x, ly, z, 0.46, 0.05, 0.46);
+  put(SPH, iron, null, x, ly - 0.06, z, 0.12, 0.12, 0.12);
+  put(LANT, lit ? M.emit('#ffc982', 2.2) : M.glass(), null, x, ly + gh / 2 + 0.03, z, 1, gh, 1, 0, 0, 0, false);
+  for (let k = 0; k < 6; k++) { // fener kafesinin köşe çubukları
+    const a = (k / 6) * PI * 2;
+    put(BOX, iron, null, x + Math.cos(a) * 0.25, ly + gh / 2 + 0.03, z + Math.sin(a) * 0.25, 0.022, gh + 0.04, 0.022, Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15);
+  }
+  put(CYL6, iron, null, x, ly + gh + 0.05, z, 0.7, 0.04, 0.7);
+  put(HEXCONE, iron, null, x, ly + gh + 0.22, z, 0.72, 0.32, 0.72);
+  put(CYL, iron, null, x, ly + gh + 0.42, z, 0.07, 0.12, 0.07);
+  put(SPH, iron, null, x, ly + gh + 0.52, z, 0.1, 0.1, 0.1);
+  if (lit) G.lamps.push(Object.assign(V(x, ly + gh / 2, z), { i: o.i ?? 20, d: 22 }));
+  collide(x, z, 0.4, 0.4);
 }
 function bench(x, z, ry = 0) {
-  const F = frameAt(x, 0, z, ry), wood = M.wood('#9a7650'), iron = M.iron();
-  for (let k = 0; k < 4; k++) bx(wood, F, 0, 0.45, -0.18 + k * 0.12, 1.8, 0.04, 0.1);
-  for (let k = 0; k < 3; k++) bx(wood, F, 0, 0.62 + k * 0.13, -0.32, 1.8, 0.1, 0.04);
-  for (const s of [-0.8, 0.8]) { bx(iron, F, s, 0.22, 0, 0.06, 0.44, 0.55); bx(iron, F, s, 0.7, -0.33, 0.06, 0.6, 0.05); }
-  collide(x, z, 1.9, 0.8, ry);
+  const F = frameAt(x, 0, z, ry), wood = M.wood('#6f5034'), iron = M.iron('#1d1c1a');
+  for (let k = 0; k < 5; k++) bx(wood, F, 0, 0.445, -0.2 + k * 0.096, 1.9, 0.035, 0.078);
+  for (let k = 0; k < 3; k++) put(BOX, wood, F, 0, 0.62 + k * 0.12, -0.31 - k * 0.028, 1.9, 0.085, 0.03, -0.24, 0, 0);
+  for (const sx of [-0.86, 0.86]) {
+    put(BOX, iron, F, sx, 0.22, 0.17, 0.05, 0.47, 0.05, 0.16, 0, 0);           // ön ayak
+    put(BOX, iron, F, sx, 0.5, -0.27, 0.05, 1.02, 0.05, -0.24, 0, 0);          // arka ayak ve sırt
+    bx(iron, F, sx, 0.41, -0.04, 0.05, 0.04, 0.52);                            // oturak taşıyıcı
+    put(BOX, iron, F, sx, 0.66, 0.02, 0.05, 0.035, 0.42, 0.12, 0, 0);          // kolçak
+    put(TORUS, iron, F, sx, 0.6, 0.22, 0.13, 0.13, 0.13, 0, PI / 2, 0);        // kolçak kıvrımı
+    put(TORUS, iron, F, sx, 0.2, -0.05, 0.16, 0.16, 0.16, 0, PI / 2, 0);       // yan süs
+    for (const sz of [0.21, -0.38]) put(SPH, iron, F, sx, 0.02, sz, 0.08, 0.05, 0.1);
+  }
+  bx(iron, F, 0, 0.21, 0, 0.04, 0.42, 0.04);
+  collide(x, z, 1.95, 0.85, ry);
 }
 function curbRect(x0, x1, z0, z1, h = 0.16) {
   const st = M.stone('#bdb3a0');
@@ -1494,6 +1520,13 @@ function painting3d(F, u, v, w, h, kind, z0 = 0, panel = true) {
   bx(M.paint('#6f5326'), F, u, v, z0 + 0.09, w + b * 0.5, h + b * 0.5, 0.03, 0, false);
   put(BOX, M.canvas(kind), F, u, v, z0 + 0.11, w, h, 0.01, 0, 0, 0, false);
   bx(M.paint('#efe6d4'), F, u + w / 2 - 0.12, v - h / 2 - b - 0.14, z0 + 0.02, 0.24, 0.12, 0.02, 0, false); // künye etiketi
+  if (G.pictureLights) {
+    const y = v + h / 2 + b + 0.22, brass = M.gold();
+    for (const sx of [-0.25, 0.25]) bx(brass, F, u + sx * w, y + 0.06, z0 + 0.14, 0.025, 0.025, 0.26, 0, false);
+    put(CYL, brass, F, u, y, z0 + 0.28, 0.07, w * 0.7, 0.07, 0, 0, PI / 2, false);
+    bx(M.emit('#ffdcaa', 2.4), F, u, y - 0.035, z0 + 0.29, w * 0.66, 0.012, 0.03, 0, false);
+    G.lamps.push(Object.assign(V(u, y - 0.25, z0 + 0.55).applyMatrix4(F), { i: 5, d: 4.5, c: '#ffd9a6' }));
+  }
   if (panel) { // duvardaki çıtalı pano
     const tr = M.plaster('#efe8d8'), pw = w + 2 * b + 1.0, ph = h + 2 * b + 1.0;
     for (const sy of [-1, 1]) bx(tr, F, u, v + (sy * ph) / 2, z0 + 0.03, pw + 0.06, 0.06, 0.05, 0, false);
@@ -1942,11 +1975,13 @@ const BUILD = {
   // Sanat galerisi: balıksırtı parke, kartonpiyer, tavan ışıklığı, panolu duvarlar, yaldız çerçeveli tablolar.
   galeri(p) {
     if (p.yakin) return portreOdasi();
-    indoorEnv({ exposure: 1.05, fog: ['#e6dcc8', 0.006], envSky: ['#f2ead8', '#d8ccb4', '#7a5c40'], envI: 0.45 });
-    G.hemi = 0.6; G.sunI = 1.4;
+    indoorEnv({ exposure: 1.0, fog: ['#2b2119', 0.014], envSky: ['#a8a296', '#5e4f3e', '#1c140d'], envI: 0.32 });
+    G.hemi = 0.26; G.sunI = 0.55; G.maxLamps = 14; G.pictureLights = true;
     const X0 = -8, X1 = 8, Z0 = -14, Z1 = 14, H = 6.2;
-    room(X0, X1, Z0, Z1, H, { floor: M.herring('#e6cba4'), floorS: 2.2, wall: M.plaster('#cfc8b0'), ceil: M.plaster('#ece4d2') });
-    const wood = M.wood('#7a5a3c'), trim = M.plaster('#efe8d8');
+    room(X0, X1, Z0, Z1, H, { floor: M.herring('#8a6442'), floorS: 2.2, wall: M.damask('#5f6d5d'), ceil: M.plaster('#b9ae98') });
+    const wood = M.wood('#3e2a1c'), trim = M.plaster('#cdbf9f');
+    plane(M.velvet('#5a1d24'), 2.6, 22, 1.2, 0, 0, 0.012); // orta yolluk
+    for (const sx of [-1.36, 1.36]) plane(M.gold(), 0.06, 22, 1, sx, 0, 0.014);
     for (const side of ['n', 's', 'w', 'e']) {
       const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 'n' || side === 's' ? 16 : 28;
       bx(wood, F, 0, 0.5, 0.03, len, 1.0, 0.06, 0, false);
@@ -1958,7 +1993,7 @@ const BUILD = {
       bx(trim, F, 0, H - 0.5, 0.06, len, 0.08, 0.12, 0, false);
       for (let u = -len / 2 + 0.15; u < len / 2; u += 0.24) bx(trim, F, u, H - 0.6, 0.06, 0.1, 0.12, 0.1, 0, false);
     }
-    bx(M.emit('#f6eedc', 1.1), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı
+    bx(M.emit('#cfd6dc', 0.5), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı: bulutlu gün ışığı
     for (let k = -10; k <= 10; k++) bx(M.iron('#4a4642'), null, 0, H - 0.02, k, 7, 0.05, 0.05, 0, false);
     for (let k = -3; k <= 3; k++) bx(M.iron('#4a4642'), null, k, H - 0.02, 0, 0.05, 0.05, 20, 0, false);
     for (const s of [-1, 1]) bx(trim, null, s * 3.6, H - 0.15, 0, 0.3, 0.3, 20.4, 0, false);
@@ -1985,7 +2020,7 @@ const BUILD = {
       for (const sx of [-0.33, 0.33]) for (const sz of [-1.3, 1.3]) bx(wood, F, sx, 0.19, sz, 0.08, 0.38, 0.08);
       collide(0, zz, 1, 3);
     }
-    for (const zz of [-8, 0, 8]) G.lamps.push(Object.assign(V(0, 5.4, zz), { i: 14, d: 18, c: '#fff0d8' }));
+    for (const zz of [-8, 0, 8]) G.lamps.push(Object.assign(V(0, 5.4, zz), { i: 5, d: 14, c: '#c9d2da' }));
     kursu(-5.6, 12.2, PI); bekciSandalye(6.9, 12.6, -PI * 0.8);
     G.anchors = { portre: V(0, 2.5, -13.7), tablolar: V(-7.7, 2.5, -3), 'portre-on': V(0, 0.2, -7.5) };
     G.start = [0, 10.5, 0];
