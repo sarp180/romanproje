@@ -10,7 +10,8 @@ const PI = Math.PI;
 const EYE = 1.65;
 
 let T, renderer, scene, camera, sky, clock, raf = 0, maxAniso = 4;
-let BOX, CYL, CYL6, SPH, HEMI, CONE, ARCH, CROWNS, UP;
+let BOX, CYL, CYL6, SPH, HEMI, CONE, ARCH, POINTED, PLANE, TORUS, CROWNS, UP, pmrem;
+const ENVS = new Map();
 let S = null; // açık sahnenin durumu
 let G = null; // kurulmakta olan dünya
 const WORLDS = new Map();
@@ -58,6 +59,12 @@ function setup() {
   CONE = new T.ConeGeometry(0.5, 1, 16);
   ARCH = new T.CylinderGeometry(0.5, 0.5, 1, 18, 1, false, PI / 2, PI).rotateX(PI / 2);
   CROWNS = [1, 2, 3].map(blob);
+  PLANE = new T.PlaneGeometry(1, 1);
+  TORUS = new T.TorusGeometry(0.5, 0.1, 8, 24);
+  const sh = new T.Shape(); // sivri kemer
+  sh.moveTo(-0.5, 0); sh.quadraticCurveTo(-0.5, 0.62, 0, 0.95); sh.quadraticCurveTo(0.5, 0.62, 0.5, 0); sh.lineTo(-0.5, 0);
+  POINTED = new T.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.5);
+  pmrem = new T.PMREMGenerator(renderer);
 
   sky = new T.Mesh(new T.SphereGeometry(1200, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false,
@@ -311,9 +318,26 @@ function applyEnv(env) {
   u.top.value.set(env.sky[0]); u.hor.value.set(env.sky[1]); u.bot.value.set(env.sky[2]);
   u.sun.value.copy(env.sun); u.sunCol.value.set(env.sunCol);
   sky.visible = !env.indoor;
-  scene.fog = env.fog ? new T.Fog(env.fog[0], env.fog[1], env.fog[2]) : null;
+  scene.fog = env.fog ? new T.FogExp2(env.fog[0], env.fog[1]) : null;
   scene.background = new T.Color(env.indoor ? '#120d09' : env.sky[1]);
+  scene.environment = envFor(env);
+  scene.environmentIntensity = env.envI ?? 0.5;
   renderer.toneMappingExposure = env.exposure;
+}
+// Yansımalar için gökyüzünden (ya da iç mekânın ışık renklerinden) üretilen çevre haritası.
+function envFor(env) {
+  const cols = env.envSky || env.sky, key = cols.join() + env.sunCol;
+  if (ENVS.has(key)) return ENVS.get(key);
+  const es = new T.Scene(), m = sky.clone();
+  m.material = sky.material.clone();
+  const u = m.material.uniforms;
+  u.top.value.set(cols[0]); u.hor.value.set(cols[1]); u.bot.value.set(cols[2]);
+  u.sun.value.copy(env.sun); u.sunCol.value.set(env.envSky ? '#000000' : env.sunCol);
+  m.position.set(0, 0, 0); m.visible = true;
+  es.add(m);
+  const t = pmrem.fromScene(es, 0, 0.1, 3000).texture;
+  ENVS.set(key, t);
+  return t;
 }
 
 function buildSpots(p, W) {
@@ -519,27 +543,30 @@ const frameAt = (x, y, z, ry = 0) => new T.Matrix4().compose(V(x, y, z), new T.Q
 function dayEnv(o = {}) {
   G.env = {
     sky: ['#7f9db3', '#e4dccb', '#b3a487'], sun: V(-0.55, 0.62, -0.55).normalize(), sunCol: '#fff1d6',
-    fog: ['#ddd4c2', o.fogNear ?? 90, o.fogFar ?? 520], exposure: 0.92, kind: 'day'
+    fog: ['#ddd4c2', o.fog ?? 0.003], exposure: 0.95, kind: 'day', envI: 0.55
   };
 }
 function nightEnv() {
   G.env = {
     sky: ['#06080f', '#2a2430', '#120e0c'], sun: V(0.4, 0.5, -0.7).normalize(), sunCol: '#000000',
-    fog: ['#1d1a20', 20, 170], exposure: 1.15, kind: 'night'
+    fog: ['#1d1a20', 0.011], exposure: 1.15, kind: 'night', envI: 0.3, envSky: ['#0c0f18', '#4a3626', '#1a120c']
   };
 }
 function indoorEnv(o = {}) {
-  G.env = { sky: ['#000', '#000', '#000'], sun: V(0.2, 1, 0.3).normalize(), sunCol: '#000000', fog: null, exposure: o.exposure ?? 1, kind: 'indoor', indoor: true };
+  G.env = {
+    sky: ['#000', '#000', '#000'], sun: V(0.2, 1, 0.3).normalize(), sunCol: '#000000', fog: o.fog || null,
+    exposure: o.exposure ?? 1, kind: 'indoor', indoor: true, envSky: o.envSky || ['#8a7458', '#5a4632', '#24180e'], envI: o.envI ?? 0.35
+  };
 }
 function lights() {
   const e = G.env, [sx, sz] = G.start, g = G.group;
   const span = G.shadowSpan || 70, c = G.shadowAt || [sx, sz];
-  const hemi = e.kind === 'day' ? new T.HemisphereLight('#e3e8ee', '#8c7a5c', 1.25)
-    : e.kind === 'night' ? new T.HemisphereLight('#2b3350', '#1a130e', 0.35)
+  const hemi = e.kind === 'day' ? new T.HemisphereLight('#e3e8ee', '#8c7a5c', 0.8)
+    : e.kind === 'night' ? new T.HemisphereLight('#2b3350', '#1a130e', 0.28)
       : new T.HemisphereLight('#f3e6d0', '#4a3828', G.hemi ?? 0.7);
   g.add(hemi);
   const sun = new T.DirectionalLight(e.kind === 'day' ? '#fff0d8' : e.kind === 'night' ? '#8fa2cc' : '#fff4e0',
-    e.kind === 'day' ? 3 : e.kind === 'night' ? 0.35 : G.sunI ?? 1.1);
+    e.kind === 'day' ? 2.8 : e.kind === 'night' ? 0.35 : G.sunI ?? 1.1);
   sun.position.set(c[0] + e.sun.x * 150, e.sun.y * 150, c[1] + e.sun.z * 150);
   sun.target.position.set(c[0], 0, c[1]);
   sun.castShadow = true;
@@ -557,13 +584,16 @@ function lights() {
 
 // ---------- Prosedürel dokular ----------
 const TEX = new Map();
+const BIG = new Set(['plaster', 'ashlar', 'moloz', 'cobble', 'setts', 'slabs', 'wood', 'herring', 'roof', 'marble', 'parquet']);
+const SMALL = new Set(['pencere', 'penlit', 'vitrin', 'vitlit', 'gecepen']);
 function tx(name) {
   if (TEX.has(name)) return TEX.get(name);
-  const [kind, size = 512] = PAINT[name] ? [name] : [name.split(':')[0]];
+  const [kind, arg] = name.split(':');
+  const size = BIG.has(kind) && innerWidth >= 760 ? 1024 : SMALL.has(kind) ? 256 : 512;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
-  PAINT[kind](g, size, rng(name));
+  PAINT[kind](g, size, rng(name), arg);
   const t = new T.CanvasTexture(c);
   t.wrapS = t.wrapT = T.RepeatWrapping;
   t.colorSpace = T.SRGBColorSpace;
@@ -571,18 +601,61 @@ function tx(name) {
   TEX.set(name, t);
   return t;
 }
+// Pürüzlülük haritası: dokunun açık yerleri daha parlak, koyu derz ve kir daha mat olur.
+function rough(name, lo, hi) {
+  const key = `r:${name}:${lo}:${hi}`;
+  if (TEX.has(key)) return TEX.get(key);
+  const src = tx(name).image, c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) {
+    const l = (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) / 255;
+    a[i] = a[i + 1] = a[i + 2] = (hi - l * (hi - lo)) * 255; a[i + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.anisotropy = maxAniso;
+  TEX.set(key, t);
+  return t;
+}
 function speck(g, s, r, n, cols, sz = 2) {
-  for (let i = 0; i < n; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(r() * s, r() * s, sz * (0.5 + r()), sz * (0.5 + r())); }
+  const k = s / 512;
+  n = Math.round(n * k * k);
+  for (let i = 0; i < n; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(r() * s, r() * s, sz * k * (0.5 + r()), sz * k * (0.5 + r())); }
 }
 function blot(g, s, r, n, col, r0, r1) {
+  const k = s / 512;
   for (let i = 0; i < n; i++) {
-    const x = r() * s, y = r() * s, rr = r0 + r() * (r1 - r0);
+    const x = r() * s, y = r() * s, rr = (r0 + r() * (r1 - r0)) * k;
     for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
       const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rr);
       gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(x + ox - rr, y + oy - rr, rr * 2, rr * 2);
     }
   }
+}
+// Eskitme: ince sıva çatlakları, yağmur akıntıları, yosun ve toz lekeleri.
+function age(g, s, r, o = {}) {
+  const k = s / 512;
+  g.lineCap = 'round';
+  for (let i = 0; i < (o.cracks ?? 5); i++) {
+    let x = r() * s, y = r() * s;
+    g.strokeStyle = 'rgba(45,35,25,.38)'; g.lineWidth = (0.6 + r() * 0.8) * k;
+    g.beginPath(); g.moveTo(x, y);
+    for (let j = 0; j < 12; j++) { x += (r() - 0.5) * 24 * k; y += (3 + r() * 12) * k; g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (let i = 0; i < (o.streaks ?? 8); i++) {
+    const x = r() * s, y = r() * s, w = (3 + r() * 12) * k, h = (60 + r() * 220) * k;
+    const gr = g.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, `rgba(70,58,40,${o.streakA ?? 0.14})`); gr.addColorStop(1, 'rgba(70,58,40,0)');
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+  }
+  if (o.moss) blot(g, s, r, o.moss, 'rgba(88,100,56,.22)', 6, 22);
+  if (o.dust) blot(g, s, r, o.dust, 'rgba(190,175,145,.16)', 20, 80);
 }
 function stone(g, s, x, y, w, h, col, rad = 4) {
   for (const ox of [0, x + w > s ? -s : 0].filter((v, i, a) => a.indexOf(v) === i)) {
@@ -602,7 +675,7 @@ function courses(g, s, r, rows, wMin, wMax, mortar, base, varAmt, rad) {
     let x = -r() * wMax * s;
     while (x < s) {
       const w = (wMin + r() * (wMax - wMin)) * s;
-      stone(g, s, x, j * rh, w, rh, shade(base, (r() - 0.5) * varAmt), rad);
+      stone(g, s, x, j * rh, w, rh, shade(base, (r() - 0.5) * varAmt), (rad * s) / 512);
       x += w;
     }
   }
@@ -615,12 +688,14 @@ const PAINT = {
     speck(g, s, r, 14000, ['rgba(90,75,55,.10)', 'rgba(255,255,255,.18)', 'rgba(60,50,40,.06)'], 1.6);
     g.strokeStyle = 'rgba(90,75,55,.06)';
     for (let i = 0; i < 30; i++) { const x = r() * s; g.lineWidth = 1 + r() * 3; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 8, s); g.stroke(); }
+    age(g, s, r, { cracks: 7, streaks: 12, dust: 6 });
   },
-  ashlar(g, s, r) { courses(g, s, r, 8, 0.18, 0.34, '#8f8471', [212, 200, 176], 26, 2); speck(g, s, r, 9000, ['rgba(70,60,45,.12)', 'rgba(255,255,255,.12)'], 1.6); },
-  brick(g, s, r) { courses(g, s, r, 16, 0.11, 0.13, '#b8ab96', [150, 86, 62], 34, 1); speck(g, s, r, 8000, ['rgba(40,20,10,.15)', 'rgba(255,230,200,.1)'], 1.5); },
+  ashlar(g, s, r) { courses(g, s, r, 8, 0.18, 0.34, '#8f8471', [212, 200, 176], 26, 2); speck(g, s, r, 9000, ['rgba(70,60,45,.12)', 'rgba(255,255,255,.12)'], 1.6); age(g, s, r, { cracks: 3, streaks: 10, moss: 8 }); },
+  moloz(g, s, r) { courses(g, s, r, 7, 0.09, 0.24, '#b5a88f', [200, 188, 162], 48, 18); speck(g, s, r, 9000, ['rgba(70,60,45,.14)', 'rgba(255,255,255,.12)'], 1.8); age(g, s, r, { cracks: 0, streaks: 6, moss: 22 }); },
+  brick(g, s, r) { courses(g, s, r, 16, 0.11, 0.13, '#b8ab96', [150, 86, 62], 34, 1); speck(g, s, r, 8000, ['rgba(40,20,10,.15)', 'rgba(255,230,200,.1)'], 1.5); age(g, s, r, { cracks: 0, streaks: 6, moss: 6 }); },
   cobble(g, s, r) { courses(g, s, r, 12, 0.07, 0.11, '#4f483e', [150, 140, 122], 40, 10); speck(g, s, r, 6000, ['rgba(0,0,0,.12)', 'rgba(255,255,255,.08)'], 1.5); },
   setts(g, s, r) { courses(g, s, r, 18, 0.05, 0.06, '#3d3a36', [128, 124, 118], 30, 4); speck(g, s, r, 6000, ['rgba(0,0,0,.12)', 'rgba(255,255,255,.08)'], 1.5); },
-  slabs(g, s, r) { courses(g, s, r, 4, 0.3, 0.36, '#8d8574', [206, 196, 176], 18, 1); speck(g, s, r, 12000, ['rgba(70,60,45,.10)', 'rgba(255,255,255,.12)'], 1.6); },
+  slabs(g, s, r) { courses(g, s, r, 4, 0.3, 0.36, '#8d8574', [206, 196, 176], 18, 1); speck(g, s, r, 12000, ['rgba(70,60,45,.10)', 'rgba(255,255,255,.12)'], 1.6); age(g, s, r, { cracks: 6, streaks: 0, moss: 10, dust: 8 }); },
   roof(g, s, r) {
     g.fillStyle = '#5a2c1c'; g.fillRect(0, 0, s, s);
     const rows = 10, cols = 12, rh = s / rows, cw = s / cols;
@@ -632,6 +707,7 @@ const PAINT = {
       g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 1, y + rh * 0.92, cw - 2, rh * 0.13);
     }
     speck(g, s, r, 5000, ['rgba(0,0,0,.12)', 'rgba(255,230,200,.08)', 'rgba(80,90,60,.12)'], 2);
+    blot(g, s, r, 26, 'rgba(96,104,60,.28)', 6, 24); blot(g, s, r, 14, 'rgba(210,200,170,.22)', 4, 14); // yosun ve liken
   },
   slate(g, s, r) { courses(g, s, r, 20, 0.07, 0.09, '#24272b', [86, 92, 100], 24, 1); },
   wood(g, s, r) {
@@ -642,6 +718,8 @@ const PAINT = {
       for (let k = 0; k < 14; k++) { const x0 = i * pw + r() * pw, a = 2 + r() * 4, f = 0.005 + r() * 0.02; g.lineWidth = 0.6 + r() * 1.4; g.beginPath(); for (let y = 0; y <= s; y += 8) g.lineTo(x0 + Math.sin(y * f) * a, y); g.stroke(); }
       g.fillStyle = 'rgba(30,18,8,.55)'; g.fillRect(i * pw, 0, 2, s);
     }
+    blot(g, s, r, 14, 'rgba(150,140,125,.18)', 20, 90); // güneşte grileşme
+    age(g, s, r, { cracks: 4, streaks: 5 });
   },
   parquet(g, s, r) {
     const c = 8, cw = s / c;
@@ -705,8 +783,188 @@ const PAINT = {
       g.fillStyle = 'rgba(20,18,16,.75)'; for (let k = 0; k < 5; k++) g.fillRect(x + 12, y + h * 0.45 + k * 12, (w - 24) * (0.5 + r() * 0.5), 5);
     }
   },
-  dirtwall(g, s, r) { PAINT.plaster(g, s, r); blot(g, s, r, 12, 'rgba(60,45,30,.14)', 60, 200); }
+  dirtwall(g, s, r) { PAINT.plaster(g, s, r); blot(g, s, r, 12, 'rgba(60,45,30,.14)', 60, 200); },
+  herring(g, s, r) { // balıksırtı parke
+    const n = 8, cw = s / n, ph = s / 16;
+    for (let i = 0; i < n; i++) {
+      const dir = i % 2 ? 1 : -1, x0 = i * cw;
+      for (let y = -2 * cw; y < s + cw; y += ph) {
+        g.fillStyle = shade([128, 86, 52], (r() - 0.5) * 40);
+        g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + cw, y + dir * cw * 0.5); g.lineTo(x0 + cw, y + dir * cw * 0.5 + ph); g.lineTo(x0, y + ph); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(30,18,8,.5)'; g.lineWidth = 1.2; g.stroke();
+        g.strokeStyle = 'rgba(60,35,15,.16)'; g.lineWidth = 0.8;
+        for (let q = 0.25; q < 1; q += 0.25) { g.beginPath(); g.moveTo(x0 + 2, y + ph * q); g.lineTo(x0 + cw - 2, y + ph * q + dir * cw * 0.5); g.stroke(); }
+      }
+    }
+    speck(g, s, r, 9000, ['rgba(40,20,5,.10)', 'rgba(255,220,170,.06)'], 1.4);
+    blot(g, s, r, 10, 'rgba(255,235,200,.08)', 40, 120);
+  },
+  marble(g, s, r) {
+    g.fillStyle = '#ece8e0'; g.fillRect(0, 0, s, s);
+    blot(g, s, r, 20, 'rgba(180,170,155,.25)', 30, 120);
+    const k = s / 512;
+    for (let i = 0; i < 26; i++) {
+      let x = r() * s, y = r() * s;
+      g.strokeStyle = `rgba(110,100,90,${0.15 + r() * 0.3})`; g.lineWidth = (0.5 + r() * 2) * k;
+      g.beginPath(); g.moveTo(x, y);
+      for (let j = 0; j < 20; j++) { x += (r() - 0.3) * 30 * k; y += (r() - 0.5) * 30 * k; g.lineTo(x, y); }
+      g.stroke();
+    }
+  },
+  cini(g, s) { // kobalt ve turkuaz çini kuşağı
+    g.fillStyle = '#f1ede2'; g.fillRect(0, 0, s, s);
+    const n = 4, c = s / n;
+    for (let i = 0; i < n; i++) {
+      const x = i * c + c / 2, y = s / 2;
+      g.fillStyle = '#1f4f8a'; g.beginPath(); g.moveTo(x, y - c * 0.36); g.lineTo(x + c * 0.4, y); g.lineTo(x, y + c * 0.36); g.lineTo(x - c * 0.4, y); g.fill();
+      g.fillStyle = '#3aa3a0'; g.beginPath(); g.ellipse(x, y, c * 0.24, c * 0.13, 0, 0, PI * 2); g.fill();
+      g.fillStyle = '#f1ede2'; g.beginPath(); g.arc(x, y, c * 0.06, 0, PI * 2); g.fill();
+      g.fillStyle = '#b53a2a'; for (const dx of [-0.5, 0.5]) { g.beginPath(); g.arc(x + dx * c, y, c * 0.08, 0, PI * 2); g.fill(); }
+    }
+    g.fillStyle = '#1f4f8a'; g.fillRect(0, 0, s, s * 0.1); g.fillRect(0, s * 0.9, s, s * 0.1);
+    g.strokeStyle = 'rgba(60,60,60,.25)'; g.lineWidth = 2;
+    for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * c, 0); g.lineTo(i * c, s); g.stroke(); }
+  },
+  panjur(g, s, r) { // ahşap kepenk: eğik lamlar
+    g.fillStyle = '#d8d2c6'; g.fillRect(0, 0, s, s);
+    const n = 16, h = s / n;
+    for (let i = 0; i < n; i++) {
+      const gr = g.createLinearGradient(0, i * h, 0, (i + 1) * h);
+      gr.addColorStop(0, '#f4efe6'); gr.addColorStop(0.7, '#cfc7b8'); gr.addColorStop(1, '#6f665a');
+      g.fillStyle = gr; g.fillRect(s * 0.09, i * h, s * 0.82, h);
+    }
+    g.fillStyle = '#e8e2d6'; g.fillRect(0, 0, s * 0.09, s); g.fillRect(s * 0.91, 0, s * 0.09, s);
+    speck(g, s, r, 5000, ['rgba(60,50,40,.12)', 'rgba(255,255,255,.12)'], 1.5);
+    age(g, s, r, { cracks: 3, streaks: 5 });
+  },
+  damask(g, s, r) {
+    g.fillStyle = '#e4ddcf'; g.fillRect(0, 0, s, s);
+    const n = 4, c = s / n;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+      const x = i * c + (j % 2) * c / 2, y = j * c;
+      g.fillStyle = 'rgba(90,80,60,.22)';
+      g.beginPath(); g.moveTo(x, y - c * 0.38); g.quadraticCurveTo(x + c * 0.3, y, x, y + c * 0.38); g.quadraticCurveTo(x - c * 0.3, y, x, y - c * 0.38); g.fill();
+      g.strokeStyle = 'rgba(90,80,60,.3)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, c * 0.12, 0, PI * 2); g.stroke();
+    }
+    speck(g, s, r, 6000, ['rgba(0,0,0,.05)', 'rgba(255,255,255,.06)'], 1.5);
+    blot(g, s, r, 8, 'rgba(120,100,70,.08)', 60, 160);
+  },
+  leather(g, s, r) {
+    g.fillStyle = '#e6d6c2'; g.fillRect(0, 0, s, s);
+    blot(g, s, r, 30, 'rgba(90,60,30,.18)', 10, 60);
+    g.strokeStyle = 'rgba(70,45,25,.3)';
+    for (let i = 0; i < 40; i++) { const x = r() * s, y = r() * s; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r() * 30, y + (r() - 0.5) * 20, x + 20 + r() * 40, y + (r() - 0.5) * 10); g.stroke(); }
+    speck(g, s, r, 8000, ['rgba(60,40,20,.12)', 'rgba(255,240,220,.1)'], 1.4);
+  },
+  boya(g, s, r) { // eski boya: ince kir, küçük kabarma ve dökülmeler
+    g.fillStyle = '#f2f0ec'; g.fillRect(0, 0, s, s);
+    blot(g, s, r, 12, 'rgba(120,110,95,.10)', 20, 90);
+    speck(g, s, r, 7000, ['rgba(90,80,70,.08)', 'rgba(255,255,255,.2)'], 1.4);
+    for (let i = 0; i < 50; i++) { g.fillStyle = 'rgba(80,70,60,.22)'; g.beginPath(); g.ellipse(r() * s, r() * s, 1 + r() * 4, 1 + r() * 2.5, r() * PI, 0, PI * 2); g.fill(); }
+    age(g, s, r, { cracks: 3, streaks: 4 });
+  },
+  pas(g, s, r) { // dökme demirde pas ve aşınma
+    g.fillStyle = '#efece6'; g.fillRect(0, 0, s, s);
+    speck(g, s, r, 9000, ['rgba(80,70,60,.12)', 'rgba(255,255,255,.14)'], 1.6);
+    blot(g, s, r, 30, 'rgba(160,96,50,.22)', 4, 26);
+    blot(g, s, r, 12, 'rgba(60,50,40,.15)', 20, 70);
+  },
+  kir(g, s, r) { // cephe dibinde toprak sıçraması ve nem
+    g.clearRect(0, 0, s, s);
+    const gr = g.createLinearGradient(0, s, 0, 0);
+    gr.addColorStop(0, 'rgba(48,40,28,.5)'); gr.addColorStop(0.35, 'rgba(48,40,28,.16)'); gr.addColorStop(1, 'rgba(48,40,28,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 40; i++) {
+      const x = r() * s, w = 6 + r() * 30, h = s * (0.15 + r() * 0.45);
+      const g2 = g.createLinearGradient(0, s, 0, s - h); g2.addColorStop(0, 'rgba(48,40,28,.22)'); g2.addColorStop(1, 'rgba(48,40,28,0)');
+      g.fillStyle = g2; g.fillRect(x, s - h, w, h);
+    }
+    g.fillStyle = 'rgba(80,92,50,.3)';
+    for (let i = 0; i < 900; i++) g.fillRect(r() * s, s - r() * r() * s * 0.25, 2, 2);
+  },
+  akinti(g, s, r) { // korniş altından inen yağmur izleri
+    g.clearRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) {
+      const x = r() * s, w = 2 + r() * 14, h = s * (0.2 + r() * 0.8);
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, `rgba(55,46,32,${0.1 + r() * 0.2})`); gr.addColorStop(1, 'rgba(55,46,32,0)');
+      g.fillStyle = gr; g.fillRect(x, 0, w, h);
+    }
+    const t = g.createLinearGradient(0, 0, 0, s * 0.25); t.addColorStop(0, 'rgba(55,46,32,.25)'); t.addColorStop(1, 'rgba(55,46,32,0)');
+    g.fillStyle = t; g.fillRect(0, 0, s, s * 0.25);
+  },
+  hol(g, s, r) { // garın yüksek camının ardındaki bekleme holü
+    const bg = g.createLinearGradient(0, 0, 0, s); bg.addColorStop(0, '#5a5248'); bg.addColorStop(1, '#2a241e');
+    g.fillStyle = bg; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 4; i++) { const x = s * (0.15 + i * 0.23), gr = g.createRadialGradient(x, s * 0.3, 0, x, s * 0.3, s * 0.12); gr.addColorStop(0, 'rgba(255,225,170,.5)'); gr.addColorStop(1, 'rgba(255,225,170,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }
+    speck(g, s, r, 3000, ['rgba(0,0,0,.08)', 'rgba(255,255,255,.04)'], 2);
+    const rf = g.createLinearGradient(0, 0, s, s); rf.addColorStop(0, 'rgba(230,236,240,.35)'); rf.addColorStop(0.5, 'rgba(230,236,240,.06)'); rf.addColorStop(1, 'rgba(230,236,240,.18)');
+    g.fillStyle = rf; g.fillRect(0, 0, s, s);
+  },
+  pencere: (g, s, r, a) => windowPaint(g, s, r, +a || 0, false),
+  penlit: (g, s, r, a) => windowPaint(g, s, r, +a || 0, true),
+  vitrin: (g, s, r) => shopPaint(g, s, r, false),
+  vitlit: (g, s, r) => shopPaint(g, s, r, true),
+  gecepen(g, s, r) { // kabarenin camından görülen gece sokağı
+    const bg = g.createLinearGradient(0, 0, 0, s); bg.addColorStop(0, '#0b0e18'); bg.addColorStop(1, '#2a2018');
+    g.fillStyle = bg; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#05060a';
+    for (let i = 0; i < 5; i++) { const x = (i * s) / 5, h = s * (0.35 + r() * 0.3); g.fillRect(x, s * 0.6 - h, s / 5 - 4, h + s); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,200,120,.7)' : 'rgba(255,200,120,.2)'; g.fillRect(r() * s, r() * s * 0.55, 5, 8); }
+    for (let i = 0; i < 3; i++) {
+      const x = r() * s, y = s * (0.6 + r() * 0.2), gr = g.createRadialGradient(x, y, 0, x, y, s * 0.2);
+      gr.addColorStop(0, 'rgba(255,210,140,.7)'); gr.addColorStop(1, 'rgba(255,210,140,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    }
+  }
 };
+// Pencerenin ardındaki loş oda: perde, tül ya da stor; camda gökyüzü yansıması.
+function windowPaint(g, s, r, v, lit) {
+  const bg = g.createLinearGradient(0, 0, 0, s);
+  if (lit) { bg.addColorStop(0, '#f3c98a'); bg.addColorStop(1, '#8a5428'); } else { bg.addColorStop(0, '#433a31'); bg.addColorStop(0.6, '#2a231d'); bg.addColorStop(1, '#17120e'); }
+  g.fillStyle = bg; g.fillRect(0, 0, s, s);
+  g.fillStyle = lit ? 'rgba(90,50,20,.35)' : 'rgba(0,0,0,.3)';
+  g.fillRect(s * (0.3 + r() * 0.2), s * 0.62, s * 0.3, s * 0.38);
+  g.fillRect(s * (0.2 + r() * 0.4), s * 0.22, s * 0.16, s * 0.2);
+  if (lit) { const lg = g.createRadialGradient(s * 0.5, s * 0.15, 0, s * 0.5, s * 0.15, s * 0.45); lg.addColorStop(0, 'rgba(255,240,200,.85)'); lg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = lg; g.fillRect(0, 0, s, s); }
+  const cols = [[[244, 240, 230], true], [[201, 164, 106], false], [[138, 58, 42], false], [[225, 218, 200], false]];
+  const [c, lace] = cols[v % 4], rgb = (a) => `rgba(${c.join(',')},${a})`;
+  if (v % 4 === 3) { // yarı inik stor
+    const h = s * (0.3 + r() * 0.25);
+    g.fillStyle = rgb(0.95); g.fillRect(0, 0, s, h);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, h - 4, s, 4);
+  } else for (const side of [0, 1]) {
+    const w = s * (0.2 + r() * 0.12), x0 = side ? s - w : 0;
+    for (let k = 0; k < 6; k++) {
+      const gx = x0 + (k / 6) * w, gr = g.createLinearGradient(gx, 0, gx + w / 6, 0);
+      gr.addColorStop(0, rgb(lace ? 0.55 : 0.85)); gr.addColorStop(0.5, rgb(lace ? 0.85 : 1)); gr.addColorStop(1, rgb(lace ? 0.55 : 0.75));
+      g.fillStyle = gr; g.fillRect(gx, 0, w / 6 + 1, s);
+    }
+    if (lace) { g.fillStyle = 'rgba(255,255,255,.3)'; for (let y = 6; y < s; y += 10) for (let x = x0 + 3; x < x0 + w; x += 10) g.fillRect(x, y, 2, 2); }
+  }
+  const rf = g.createLinearGradient(0, 0, s, s);
+  rf.addColorStop(0, 'rgba(255,255,255,.16)'); rf.addColorStop(0.45, 'rgba(255,255,255,.03)'); rf.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rf; g.fillRect(0, 0, s, s);
+}
+// Dükkân vitrini: raflar ve mallar.
+function shopPaint(g, s, r, lit) {
+  const bg = g.createLinearGradient(0, 0, 0, s);
+  if (lit) { bg.addColorStop(0, '#e8bf86'); bg.addColorStop(1, '#7a4a24'); } else { bg.addColorStop(0, '#3d342b'); bg.addColorStop(1, '#1a1511'); }
+  g.fillStyle = bg; g.fillRect(0, 0, s, s);
+  for (const y of [0.3, 0.55, 0.8]) {
+    for (let x = 6; x < s - 10; x += 8 + r() * 18) {
+      const hh = 8 + r() * 26;
+      g.globalAlpha = lit ? 0.9 : 0.55;
+      g.fillStyle = shade([160, 130, 90], (r() - 0.5) * 120);
+      g.fillRect(x, s * y - hh, 6 + r() * 12, hh);
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = lit ? 'rgba(80,45,20,.7)' : 'rgba(10,8,6,.7)'; g.fillRect(0, s * y, s, s * 0.025);
+  }
+  const rf = g.createLinearGradient(0, 0, s, s);
+  rf.addColorStop(0, 'rgba(255,255,255,.18)'); rf.addColorStop(0.5, 'rgba(255,255,255,.02)'); rf.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rf; g.fillRect(0, 0, s, s);
+}
+
 
 // Tablolar (tekrarsız dokular)
 function painting(kind) {
@@ -775,37 +1033,71 @@ function clockFace() {
 const MAT = new Map();
 const mat = (key, make) => (MAT.has(key) ? MAT.get(key) : (MAT.set(key, make()), MAT.get(key)));
 const std = (o) => new T.MeshStandardMaterial({ roughness: 0.88, metalness: 0, ...o });
-const texd = (name, color, o = {}) => mat(name + color + JSON.stringify(o), () => std({ map: tx(name), bumpMap: tx(name), bumpScale: o.bump ?? 1.2, color, ...o.extra }));
+const texd = (name, color, o = {}) => mat(name + color + JSON.stringify(o), () => std({
+  map: tx(name), bumpMap: tx(name), bumpScale: o.bump ?? 1.2,
+  roughnessMap: rough(name, ...(o.rough || [0.62, 1])), roughness: 1, color, ...o.extra
+}));
+const decal = (name) => mat(name, () => std({ map: tx(name), transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 1 }));
 const M = {
-  plaster: (c = '#ddd2bb') => texd('plaster', c, { bump: 0.6 }),
-  stone: (c = '#d8ccb2') => texd('ashlar', c, { bump: 1.6 }),
+  plaster: (c = '#ddd2bb') => texd('plaster', c, { bump: 0.8 }),
+  stone: (c = '#d8ccb2') => texd('ashlar', c, { bump: 1.8, rough: [0.55, 1] }),
+  moloz: (c = '#ffffff') => texd('moloz', c, { bump: 2.6, rough: [0.6, 1] }),
   brick: (c = '#ffffff') => texd('brick', c, { bump: 1.6 }),
-  cobble: (c = '#ffffff') => texd('cobble', c, { bump: 2.5 }),
-  setts: (c = '#ffffff') => texd('setts', c, { bump: 2 }),
-  slabs: (c = '#ffffff') => texd('slabs', c, { bump: 1.4 }),
-  roof: (c = '#ffffff') => texd('roof', c, { bump: 2.2 }),
-  slate: (c = '#ffffff') => texd('slate', c, { bump: 1.4, extra: { roughness: 0.7 } }),
-  wood: (c = '#ffffff') => texd('wood', c, { bump: 0.8, extra: { roughness: 0.75 } }),
-  parquet: (c = '#ffffff') => texd('parquet', c, { bump: 0.6, extra: { roughness: 0.55 } }),
-  grass: (c = '#ffffff') => texd('grass', c, { bump: 1 }),
-  gravel: (c = '#ffffff') => texd('gravel', c, { bump: 1.6 }),
-  dirt: (c = '#ffffff') => texd('dirt', c, { bump: 1.4 }),
-  leaf: (c = '#ffffff') => texd('leaf', c, { bump: 2.5 }),
+  cobble: (c = '#ffffff') => texd('cobble', c, { bump: 2.6, rough: [0.4, 0.95] }),
+  setts: (c = '#ffffff') => texd('setts', c, { bump: 2, rough: [0.4, 0.9] }),
+  slabs: (c = '#ffffff') => texd('slabs', c, { bump: 1.4, rough: [0.5, 0.95] }),
+  roof: (c = '#ffffff') => texd('roof', c, { bump: 2.4, rough: [0.5, 0.95] }),
+  slate: (c = '#ffffff') => texd('slate', c, { bump: 1.4, rough: [0.32, 0.8] }),
+  wood: (c = '#ffffff') => texd('wood', c, { bump: 0.9, rough: [0.4, 0.85] }),
+  parquet: (c = '#ffffff') => texd('parquet', c, { bump: 0.6, rough: [0.22, 0.6] }),
+  herring: (c = '#ffffff') => texd('herring', c, { bump: 0.7, rough: [0.2, 0.55] }),
+  marble: (c = '#ffffff') => texd('marble', c, { bump: 0.2, rough: [0.06, 0.28] }),
+  grass: (c = '#ffffff') => texd('grass', c, { bump: 1.2 }),
+  gravel: (c = '#ffffff') => texd('gravel', c, { bump: 1.8 }),
+  dirt: (c = '#ffffff') => texd('dirt', c, { bump: 1.5 }),
+  leaf: (c = '#ffffff') => texd('leaf', c, { bump: 2.5, rough: [0.5, 0.9] }),
   bark: (c = '#ffffff') => texd('bark', c, { bump: 3 }),
-  velvet: (c = '#ffffff') => texd('velvet', c, { bump: 0.4, extra: { roughness: 0.95 } }),
-  wallpaper: (c = '#ffffff') => texd('wallpaper', c, { bump: 0.3 }),
-  stripe: () => texd('stripe', '#ffffff', { bump: 0 }),
+  velvet: (c = '#ffffff') => texd('velvet', c, { bump: 0.4, rough: [0.85, 1] }),
+  wallpaper: (c = '#ffffff') => texd('wallpaper', c, { bump: 0.3, rough: [0.5, 0.9] }),
+  damask: (c = '#ffffff') => texd('damask', c, { bump: 0.3, rough: [0.45, 0.85] }),
+  cini: () => texd('cini', '#ffffff', { bump: 0.3, rough: [0.12, 0.4] }),
+  panjur: (c = '#ffffff') => texd('panjur', c, { bump: 1.2, rough: [0.5, 0.9] }),
+  leather: (c = '#ffffff') => texd('leather', c, { bump: 0.8, rough: [0.35, 0.75] }),
+  stripe: () => texd('stripe', '#ffffff', { bump: 0.2 }),
   affiche: () => texd('affiche', '#ffffff', { bump: 0.3 }),
-  paint: (c) => mat('paint' + c, () => std({ color: c, roughness: 0.6 })),
-  iron: (c = '#2d2b28') => mat('iron' + c, () => std({ color: c, roughness: 0.55, metalness: 0.6 })),
-  gold: () => mat('gold', () => std({ color: '#c9a04a', roughness: 0.32, metalness: 1 })),
-  bronze: () => mat('bronze', () => std({ color: '#5d4a33', roughness: 0.45, metalness: 0.85 })),
-  glass: () => mat('glass', () => std({ color: '#55616a', roughness: 0.1, metalness: 0.5 })),
-  glassLit: () => mat('glassLit', () => std({ color: '#3a2c18', emissive: '#ffc77a', emissiveIntensity: 0.8, roughness: 0.3 })),
+  paint: (c) => texd('boya', c, { bump: 0.35, rough: [0.38, 0.85] }),
+  iron: (c = '#2d2b28') => texd('pas', c, { bump: 0.6, rough: [0.35, 0.85], extra: { metalness: 0.65 } }),
+  gold: () => texd('pas', '#c9a04a', { bump: 0.25, rough: [0.18, 0.5], extra: { metalness: 1 } }),
+  bronze: () => texd('pas', '#5d4a33', { bump: 0.4, rough: [0.3, 0.65], extra: { metalness: 0.85 } }),
+  glass: () => mat('glass', () => std({ color: '#7d8a92', roughness: 0.05, metalness: 0.7, envMapIntensity: 1.4 })),
+  win: (v = 0) => mat('win' + v, () => std({ map: tx('pencere:' + v), roughness: 0.04, metalness: 0.2, envMapIntensity: 2.4 })),
+  winLit: (v = 0) => mat('winlit' + v, () => std({ map: tx('penlit:' + v), emissive: '#ffffff', emissiveMap: tx('penlit:' + v), emissiveIntensity: 0.7, roughness: 0.08 })),
+  vitrin: () => mat('vitrin', () => std({ map: tx('vitrin'), roughness: 0.04, metalness: 0.2, envMapIntensity: 2.4 })),
+  vitrinLit: () => mat('vitrinlit', () => std({ map: tx('vitlit'), emissive: '#ffffff', emissiveMap: tx('vitlit'), emissiveIntensity: 0.6, roughness: 0.08 })),
+  glassLit: () => M.winLit(0),
+  mirror: () => mat('mirror', () => std({ color: '#d4d8d8', roughness: 0.03, metalness: 1, envMapIntensity: 1.6 })),
+  kir: () => decal('kir'),
+  akinti: () => decal('akinti'),
   emit: (c, i = 2) => mat('emit' + c + i, () => std({ color: c, emissive: c, emissiveIntensity: i })),
-  canvas: (kind) => mat('canvas' + kind, () => std({ map: painting(kind), roughness: 0.7 })),
-  clock: () => mat('clock', () => std({ map: clockFace(), roughness: 0.5 }))
+  canvas: (kind) => mat('canvas' + kind, () => std({ map: painting(kind), roughnessMap: rough('boya', 0.45, 0.8), roughness: 1, bumpMap: tx('boya'), bumpScale: 0.6 })),
+  clock: () => mat('clock', () => std({ map: clockFace(), roughness: 0.35 }))
 };
+// Dönem tabelası: yazılı levha dokusu (isteğe bağlı ışıklı).
+function signMat(text, bg = '#2b2620', fg = '#e9d9b0', lit = false) {
+  return mat('sign' + text + bg + lit, () => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 192;
+    const g = c.getContext('2d'), r = rng(text);
+    g.fillStyle = bg; g.fillRect(0, 0, 1024, 192);
+    g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(16, 16, 992, 160);
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = 108;
+    do { size -= 4; g.font = `600 ${size}px Georgia, "Times New Roman", serif`; } while (g.measureText(text).width > 920 && size > 36);
+    g.fillText(text, 512, 100);
+    for (let i = 0; i < 1600; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.06)'; g.fillRect(r() * 1024, r() * 192, 2, 2); }
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = maxAniso;
+    return std(lit ? { map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.3, roughness: 0.4 } : { map: t, roughness: 0.7, bumpMap: tx('boya'), bumpScale: 0.3 });
+  });
+}
 
 // ---------- Bileşenler ----------
 // Çatı gövdesi: alt dikdörtgenden üstte içe çekilmiş dikdörtgene (ya da mahyaya) uzanan dört yüz.
@@ -833,12 +1125,14 @@ function roofGeo(w, d, h, ix, iz) {
 }
 
 function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
-  const lit = G.night && G.r() < 0.42;
+  const lit = G.night && G.r() < 0.42, vv = (G.r() * 4) | 0;
   const fr = M.paint(o.frame || '#efe9dc'), trim = o.trimMat || M.plaster(o.trim || '#eee6d6'), t = 0.08;
-  bx(lit ? M.glassLit() : M.glass(), Ff, u, v + wh / 2, z0 + 0.02, ww, wh, 0.04, 0, false);
-  if (o.arch) {
-    put(ARCH, trim, Ff, u, v + wh, z0 + 0.03, ww + 0.36, ww + 0.36, 0.08);
-    put(ARCH, lit ? M.glassLit() : M.glass(), Ff, u, v + wh, z0 + 0.06, ww, ww, 0.04, 0, 0, 0, false);
+  const gm = lit ? M.winLit(vv) : M.win(vv);
+  bx(gm, Ff, u, v + wh / 2, z0 + 0.02, ww, wh, 0.04, 0, false);
+  if (o.arch || o.pointed) {
+    const AG = o.pointed ? POINTED : ARCH;
+    put(AG, trim, Ff, u, v + wh, z0 + 0.03, ww + 0.36, ww + 0.36, 0.08);
+    put(AG, gm, Ff, u, v + wh, z0 + 0.06, ww, ww, 0.04, 0, 0, 0, false);
   }
   bx(fr, Ff, u, v + wh + t / 2, z0 + 0.05, ww + 2 * t, t, 0.1, 0, false);
   bx(fr, Ff, u, v - t / 2, z0 + 0.05, ww + 2 * t, t, 0.1, 0, false);
@@ -850,10 +1144,10 @@ function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
   if (o.pediment) {
     put(BOX, trim, Ff, u - ww / 4 - 0.08, v + wh + 0.32, z0 + 0.09, ww / 2 + 0.5, 0.12, 0.18, 0, 0, 0.32);
     put(BOX, trim, Ff, u + ww / 4 + 0.08, v + wh + 0.32, z0 + 0.09, ww / 2 + 0.5, 0.12, 0.18, 0, 0, -0.32);
-  } else if (!o.arch) bx(trim, Ff, u, v + wh + 0.2, z0 + 0.07, ww + 0.42, 0.22, 0.14); // lento
+  } else if (!o.arch && !o.pointed) bx(trim, Ff, u, v + wh + 0.2, z0 + 0.07, ww + 0.42, 0.22, 0.14); // lento
   if (o.shutters) for (const s of [-1, 1]) {
-    bx(M.wood(o.shutters), Ff, u + s * (ww / 2 + t + ww * 0.25), v + wh / 2, z0 + 0.05, ww * 0.48, wh, 0.05);
-    bx(M.wood(o.shutters), Ff, u + s * (ww / 2 + t + ww * 0.25), v + wh / 2, z0 + 0.09, ww * 0.36, 0.06, 0.03, 0, false);
+    bx(M.panjur(o.shutters), Ff, u + s * (ww / 2 + t + ww * 0.25), v + wh / 2, z0 + 0.05, ww * 0.48, wh, 0.05);
+    for (const y of [0.15, 0.85]) bx(M.iron(), Ff, u + s * (ww / 2 + t + 0.04), v + wh * y, z0 + 0.08, 0.1, 0.04, 0.03, 0, false); // menteşe
   }
 }
 function doorAt(Ff, u, dw, dh, o = {}) {
@@ -875,11 +1169,10 @@ function doorAt(Ff, u, dw, dh, o = {}) {
 function shopAt(Ff, u, sw, fh, o = {}) {
   const gw = sw - 0.7, gh = fh * 0.62, base = 0.55;
   bx(M.wood('#3e2a1c'), Ff, u, base / 2, 0.06, gw + 0.2, base, 0.12);
-  bx(G.night && G.r() < 0.6 ? M.glassLit() : M.glass(), Ff, u, base + gh / 2, 0.03, gw, gh, 0.04, 0, false);
+  bx(G.night && G.r() < 0.6 ? M.vitrinLit() : M.vitrin(), Ff, u, base + gh / 2, 0.03, gw, gh, 0.04, 0, false);
   for (let k = 0; k <= 3; k++) bx(M.wood('#3e2a1c'), Ff, u - gw / 2 + (k * gw) / 3, base + gh / 2, 0.07, 0.09, gh, 0.1, 0, false);
   bx(M.wood('#3e2a1c'), Ff, u, base + gh + 0.05, 0.07, gw + 0.2, 0.1, 0.12);
-  bx(M.paint(o.sign || '#2b2620'), Ff, u, base + gh + 0.42, 0.06, gw + 0.2, 0.6, 0.1);
-  bx(M.gold(), Ff, u, base + gh + 0.42, 0.12, gw * 0.55, 0.16, 0.02, 0, false);
+  put(BOX, o.text ? signMat(o.text, o.sign) : M.paint(o.sign || '#2b2620'), Ff, u, base + gh + 0.42, 0.06, gw + 0.2, 0.6, 0.1);
   if (o.awning) put(BOX, M.stripe(), Ff, u, base + gh - 0.05, 0.75, gw + 0.1, 0.05, 1.5, 0.42, 0, 0);
 }
 function balconyAt(Ff, u, v, bw) {
@@ -902,20 +1195,24 @@ function building(o) {
   const F = frameAt(x, y0, z, ry);
   const wall = o.wallMat || M.plaster(o.color || '#d9cdb5');
   const trim = M.plaster(o.trim || '#efe8da');
-  place(wbox(wall, w, h, d, 3), F, 0, h / 2, 0);
-  const pl = o.plinth ?? 0.9;
+  const fh = (h - (o.roof === 'flat' ? 1.1 : 0.7)) / floors;
+  if (o.stoneGround) { // taş zemin kat, üstte sıvalı kat
+    place(wbox(M.moloz(o.stoneColor), w, fh, d, 2.2), F, 0, fh / 2, 0);
+    place(wbox(wall, w, h - fh, d, 3), F, 0, fh + (h - fh) / 2, 0);
+  } else place(wbox(wall, w, h, d, 3), F, 0, h / 2, 0);
+  const pl = o.stoneGround ? 0 : o.plinth ?? 0.9;
   if (pl) place(wbox(M.stone(o.plinthColor), w + 0.14, pl, d + 0.14, 2), F, 0, pl / 2, 0);
+  if (o.cini) place(wbox(M.cini(), w + 0.04, 0.5, d + 0.04, 0.5), F, 0, h - 0.72, 0, { cast: false });
   if (o.roof !== 'none') {
     bx(trim, F, 0, h - 0.2, 0, w + 0.26, 0.4, d + 0.26);
     bx(trim, F, 0, h + 0.06, 0, w + 0.5, 0.14, d + 0.5);
   }
-  const fh = (h - (o.roof === 'flat' ? 1.1 : 0.7)) / floors;
   for (let f = 1; f < floors; f++) bx(trim, F, 0, f * fh + 0.02, 0, w + 0.08, 0.16, d + 0.08);
-  for (const face of o.faces || ['front']) facade(F, face, w, d, fh, floors, o);
+  for (const face of o.faces || ['front']) facade(F, face, w, d, fh, floors, o, h);
   roof(F, w, d, h, o, wall);
   collide(x, z, w, d, ry);
 }
-function facade(F, face, w, d, fh, floors, o) {
+function facade(F, face, w, d, fh, floors, o, h) {
   const ang = { front: 0, back: PI, left: -PI / 2, right: PI / 2 }[face];
   const fb = face === 'front' || face === 'back';
   const len = fb ? w : d, half = fb ? d / 2 : w / 2;
@@ -926,20 +1223,40 @@ function facade(F, face, w, d, fh, floors, o) {
     const u = -len / 2 + (i + 0.5) * bw;
     for (let f = 0; f < floors; f++) {
       const ground = f === 0;
-      if (ground && face === 'front' && i === mid && o.door !== false) { doorAt(Ff, u, Math.min(1.8, bw * 0.55), Math.min(fh * 0.82, 3.1), { canopy: o.canopy, trim: o.trim, door: o.doorColor }); continue; }
-      if (ground && o.shops && face === 'front') { shopAt(Ff, u, bw, fh, { awning: G.r() < 0.6, sign: ['#2b2620', '#3d2a1f', '#22303a', '#4a1f18'][(G.r() * 4) | 0] }); continue; }
+      if (ground && face === 'front' && i === mid && o.door !== false) {
+        const dh = Math.min(fh * 0.82, 3.1);
+        doorAt(Ff, u, Math.min(1.8, bw * 0.55), dh, { canopy: o.canopy, trim: o.trim, door: o.doorColor });
+        if (o.doorSign) put(BOX, signMat(o.doorSign, '#1f3a2e'), Ff, u, dh + 0.9, 0.14, Math.min(len * 0.6, 6.4), 0.6, 0.06);
+        continue;
+      }
+      if (ground && o.shops && face === 'front') { shopAt(Ff, u, bw, fh, { awning: G.r() < 0.6, sign: ['#2b2620', '#3d2a1f', '#22303a', '#4a1f18'][(G.r() * 4) | 0], text: o.signs ? o.signs[(G.r() * o.signs.length) | 0] : null }); continue; }
       const ww = Math.min(o.winW || 1.25, bw * 0.52), wh = fh * (o.winH || 0.56);
       const v = f * fh + (ground ? Math.max(fh * 0.3, (o.plinth ?? 0.9) + 0.3) : fh * 0.24);
       const balc = !ground && o.balcony?.includes(f) && (i === mid || (n > 4 && (i === 1 || i === n - 2)));
       windowAt(Ff, u, balc ? f * fh + 0.12 : v, ww, balc ? wh + (v - f * fh) - 0.12 : wh, {
-        arch: (o.arch && ground) || o.archAll, pediment: o.pediment === f, shutters: o.shutters, frame: o.frameColor, trim: o.trim
+        arch: (o.arch && ground) || o.archAll, pointed: o.pointed && f < 2, pediment: o.pediment === f, shutters: o.shutters, frame: o.frameColor, trim: o.trim
       });
       if (balc) balconyAt(Ff, u, f * fh + 0.05, Math.min(bw * 0.8, 2.6));
     }
   }
-  if (o.cumba && face === 'front') { // Anadolu evinde üst kata taşan cumba
+  const trimM = M.plaster(o.trim || '#efe8da');
+  if (o.rustic) { // zemin katta kesme taş ayaklar ve kuşak
+    for (let i = 0; i <= n; i++) bx(M.stone(o.rusticColor || '#d6c8aa'), Ff, -len / 2 + i * bw, fh / 2, 0.07, 0.6, fh, 0.14);
+    bx(M.stone(o.rusticColor || '#d6c8aa'), Ff, 0, fh - 0.16, 0.08, len + 0.1, 0.32, 0.16);
+  }
+  if (o.pilasters) for (let i = 0; i <= n; i++) bx(trimM, Ff, -len / 2 + i * bw, (fh + h - 0.4) / 2, 0.06, 0.4, h - 0.4 - fh, 0.12);
+  if (o.consoles) for (let u = -len / 2 + 0.45; u < len / 2; u += 0.9) bx(trimM, Ff, u, h - 0.58, 0.14, 0.16, 0.34, 0.28);
+  // eskime: dipte kir ve nem, korniş altından inen yağmur izleri
+  const zb = (o.plinth ?? 0.9) && !o.stoneGround ? 0.075 : 0.012;
+  const segs = Math.max(1, Math.round(len / 6)), sl = len / segs;
+  for (let k = 0; k < segs; k++) {
+    const u = -len / 2 + (k + 0.5) * sl, fl = k % 2 ? -1 : 1;
+    put(PLANE, M.kir(), Ff, u, 0.95, zb, sl * fl, 1.9, 1, 0, 0, 0, false);
+    put(PLANE, M.akinti(), Ff, u, h - 1.9, 0.012, sl * fl, 2.6, 1, 0, 0, 0, false);
+  }
+  if (o.cumba && face === 'front') { // üst kata taşan ahşap cumba
     const cw = Math.min(3.4, len * 0.45), cd = 0.75, cy = fh * 1.5;
-    place(wbox(M.plaster(o.color || '#ece5d6'), cw, fh * 0.98, cd, 3), Ff, 0, cy + 0.05, cd / 2);
+    place(wbox(o.cumbaWood ? M.wood('#a8845e') : M.plaster(o.color || '#ece5d6'), cw, fh * 0.98, cd, o.cumbaWood ? 1.6 : 3), Ff, 0, cy + 0.05, cd / 2);
     bx(M.wood('#6b4a2f'), Ff, 0, fh + 0.03, cd / 2, cw + 0.1, 0.12, cd + 0.1);
     for (const s of [-1, 0, 1]) put(BOX, M.wood('#6b4a2f'), Ff, s * (cw / 2 - 0.2), fh - 0.32, 0.3, 0.12, 0.7, 0.12, 0.75, 0, 0);
     for (const s of [-1, 0, 1]) windowAt(Ff, s * (cw / 3), fh + fh * 0.22, cw / 3 - 0.35, fh * 0.55, { frame: '#6b4a2f', trim: o.trim }, cd);
@@ -963,7 +1280,7 @@ function roof(F, w, d, h, o, wall) {
     for (let i = 0; i < n; i++) { // çatı pencereleri
       const u = -w / 2 + (i + 0.5) * (w / n);
       bx(M.plaster(o.trim || '#efe8da'), F, u, h + 1.55, d / 2 - 0.35, 1.2, 1.7, 1.0);
-      bx(G.night && G.r() < 0.3 ? M.glassLit() : M.glass(), F, u, h + 1.5, d / 2 + 0.16, 0.7, 1.05, 0.04, 0, false);
+      bx(G.night && G.r() < 0.3 ? M.winLit(i % 4) : M.win(i % 4), F, u, h + 1.5, d / 2 + 0.16, 0.7, 1.05, 0.04, 0, false);
       bx(sl, F, u, h + 2.45, d / 2 - 0.35, 1.4, 0.14, 1.2);
     }
   } else {
@@ -971,6 +1288,7 @@ function roof(F, w, d, h, o, wall) {
     const ix = type === 'gable' ? 0 : Math.min(W, D) / 2, iz = Math.min(W, D) / 2;
     place(new T.Mesh(roofGeo(W, D, rh, ix, type === 'gable' ? D / 2 : iz), [rm, type === 'gable' ? wall : rm]), F, 0, h + 0.13, 0);
     if (ov > 0.3) bx(M.wood('#5b4230'), F, 0, h + 0.06, 0, W - 0.1, 0.12, D - 0.1); // saçak altı
+    if (o.brackets) for (let u = -w / 2 + 0.6; u < w / 2; u += 1.2) for (const s of [-1, 1]) bx(M.wood('#5b4230'), F, u, h - 0.12, s * (d / 2 + ov * 0.45), 0.12, 0.34, ov * 0.9); // saçak konsolları
   }
   const nc = o.chimneys ?? 2;
   for (let k = 0; k < nc; k++) {
@@ -1101,12 +1419,17 @@ function track(x, z0, z1, y = 0) {
   for (const s of [-0.72, 0.72]) { bx(iron, null, x + s, y + 0.42, zc, 0.08, 0.14, len); bx(iron, null, x + s, y + 0.36, zc, 0.16, 0.03, len, 0, false); }
   for (let zz = z0 + 0.3; zz < z1; zz += 0.68) bx(wood, null, x, y + 0.33, zz, 2.5, 0.12, 0.24, 0, false);
 }
-function painting3d(F, u, v, w, h, kind, z0 = 0) {
+function painting3d(F, u, v, w, h, kind, z0 = 0, panel = true) {
   const gold = M.gold(), b = Math.max(0.09, w * 0.08);
   bx(gold, F, u, v, z0 + 0.04, w + 2 * b, h + 2 * b, 0.08);
   bx(M.paint('#6f5326'), F, u, v, z0 + 0.09, w + b * 0.5, h + b * 0.5, 0.03, 0, false);
   put(BOX, M.canvas(kind), F, u, v, z0 + 0.11, w, h, 0.01, 0, 0, 0, false);
   bx(M.paint('#efe6d4'), F, u + w / 2 - 0.12, v - h / 2 - b - 0.14, z0 + 0.02, 0.24, 0.12, 0.02, 0, false); // künye etiketi
+  if (panel) { // duvardaki çıtalı pano
+    const tr = M.plaster('#efe8d8'), pw = w + 2 * b + 1.0, ph = h + 2 * b + 1.0;
+    for (const sy of [-1, 1]) bx(tr, F, u, v + (sy * ph) / 2, z0 + 0.03, pw + 0.06, 0.06, 0.05, 0, false);
+    for (const sx of [-1, 1]) bx(tr, F, u + (sx * pw) / 2, v, z0 + 0.03, 0.06, ph, 0.05, 0, false);
+  }
 }
 function room(x0, x1, z0, z1, h, o) {
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -1123,61 +1446,140 @@ const wallFrame = (side, x0, x1, z0, z1) => ({
 })[side];
 
 // =====================================================================
+// Mekân öğeleri
+// =====================================================================
+const TR = ['ECZANE', 'KIRTASİYE', 'TERZİHANE', 'LOKANTA', 'KİTAPÇI', 'SAATÇİ', 'BERBER', 'KUNDURACI', 'MANİFATURA', 'FOTOĞRAFHANE', 'PASTAHANE', 'ATTAR'];
+const DE = ['CAFÉ', 'BÄCKEREI', 'TABAK', 'BUCHHANDLUNG', 'UHREN', 'APOTHEKE', 'KONDITOREI', 'HUTMACHER', 'PHOTOGRAPHIE', 'DELIKATESSEN', 'SCHNEIDEREI', 'WEINSTUBE'];
+
+// Ahşap elektrik ve telgraf direkleri, aralarında teller.
+function poles(x, z0, z1, step = 26) {
+  const wood = M.wood('#7a6048'), zs = [];
+  for (let z = z0; z >= z1; z -= step) {
+    cyl(wood, null, x, 4, z, 0.13, 8, CYL6);
+    bx(wood, null, x, 7.5, z, 1.8, 0.12, 0.12);
+    for (const dx of [-0.75, -0.25, 0.25, 0.75]) cyl(M.paint('#e8e2d4'), null, x + dx, 7.65, z, 0.05, 0.16, CYL6);
+    collide(x, z, 0.35, 0.35);
+    zs.push(z);
+  }
+  for (let i = 1; i < zs.length; i++) for (const dx of [-0.75, -0.25, 0.25, 0.75]) bx(M.iron('#222222'), null, x + dx, 7.72, (zs[i - 1] + zs[i]) / 2, 0.015, 0.015, step, 0, false);
+}
+// Taş bahçe duvarı; kiremit örtülü, isteğe bağlı ahşap kapılı.
+function gardenWall(x, z, len, ry, gate) {
+  const F = frameAt(x, 0, z, ry), st = M.moloz('#d6cab2'), h = 2.1;
+  if (gate) {
+    const gw = 1.3, side = (len - gw) / 2;
+    for (const s of [-1, 1]) place(wbox(st, side, h, 0.6, 2), F, s * (gw / 2 + side / 2), h / 2, 0);
+    bx(M.wood('#6b4a2f'), F, 0, 1.0, 0.05, gw, 2.0, 0.08);
+    for (let k = 0; k < 6; k++) bx(M.wood('#5a3e26'), F, -gw / 2 + 0.11 + k * 0.215, 1.0, 0.1, 0.03, 1.9, 0.02, 0, false);
+    place(new T.Mesh(roofGeo(gw + 0.8, 1.0, 0.45, 0, 0.5), [M.roof(), M.roof()]), F, 0, 2.18, 0);
+  } else place(wbox(st, len, h, 0.6, 2), F, 0, h / 2, 0);
+  bx(M.roof(), F, 0, h + 0.06, 0, len + 0.1, 0.12, 0.8);
+  collide(x, z, len, 0.6, ry);
+}
+// Birinci Ulusal Mimarlık üslubunda kubbeli köşe kulesi.
+function kule(x, z, h) {
+  const st = M.stone('#e2d3b2');
+  place(wbox(st, 4.4, h, 4.4, 3), null, x, h / 2, z);
+  place(wbox(M.cini(), 4.44, 0.5, 4.44, 0.5), null, x, h - 0.7, z, { cast: false });
+  bx(M.plaster('#efe5d0'), null, x, h + 0.1, z, 5, 0.25, 5);
+  cyl(st, null, x, h + 0.9, z, 1.9, 1.4);
+  put(HEMI, M.slate('#8a929b'), null, x, h + 1.6, z, 4.2, 3.2, 4.2);
+  cyl(M.gold(), null, x, h + 3.4, z, 0.05, 1.0, CYL6);
+  for (let f = 0; f < 3; f++) windowAt(frameAt(x, 0, z + 2.2), 0, 2 + f * 4.6, 0.8, 1.7, { pointed: true, trim: '#efe5d0' });
+  collide(x, z, 4.4, 4.4);
+}
+// Zafer Sütunu: kırmızı granit kaide ve sütunlu galeri, yivli gövde, yaldızlı top namlusu halkaları, kanatlı Viktorya.
+function siegessaule(cx, cz) {
+  const stn = M.stone('#d6c6a6'), red = M.stone('#a2645a'), gold = M.gold();
+  slab(stn, 13, 2, 13, cx, 1, cz); slab(red, 9.5, 2.6, 9.5, cx, 3.3, cz);
+  cyl(red, null, cx, 8.4, cz, 3.6, 7.6);
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * PI * 2; cyl(stn, null, cx + Math.cos(a) * 4.35, 8.4, cz + Math.sin(a) * 4.35, 0.32, 7.6); }
+  cyl(stn, null, cx, 12.6, cz, 4.9, 0.8);
+  for (let t = 0; t < 4; t++) {
+    const y0 = 13 + t * 7.5, R = 1.6 - t * 0.06;
+    cyl(stn, null, cx, y0 + 3.75, cz, R, 7.5);
+    for (let f = 0; f < 20; f++) { const a = (f / 20) * PI * 2; cyl(stn, null, cx + Math.cos(a) * R, y0 + 3.75, cz + Math.sin(a) * R, 0.09, 7.4, CYL6); }
+    if (t) {
+      cyl(gold, null, cx, y0, cz, R + 0.25, 1.1);
+      for (let f = 0; f < 12; f++) { const a = (f / 12) * PI * 2; put(CYL, gold, null, cx + Math.cos(a) * (R + 0.45), y0, cz + Math.sin(a) * (R + 0.45), 0.36, 0.9, 0.36, 0, PI - a, PI / 2); }
+    }
+  }
+  bx(stn, null, cx, 43.6, cz, 4, 1.2, 4);
+  cyl(gold, null, cx, 44.6, cz, 0.9, 0.8);
+  put(CONE, gold, null, cx, 47.2, cz, 1.7, 4.4, 1.7);
+  cyl(gold, null, cx, 49.6, cz, 0.42, 1.2);
+  put(SPH, gold, null, cx, 50.6, cz, 0.85, 0.95, 0.85);
+  for (const s of [-1, 1]) put(BOX, gold, null, cx + s * 1.3, 50, cz + 0.55, 0.15, 4.2, 1.8, -0.35, 0, s * 0.5);
+  put(CYL, gold, null, cx + 0.9, 51.2, cz, 0.18, 2.0, 0.18, 0, 0, -0.5);
+  put(TORUS, gold, null, cx + 1.45, 52.3, cz, 1.0, 1.0, 1.0, PI / 2, 0, 0);
+  collide(cx, cz, 13, 13);
+}
+// Deri bavul: kayışlar, tutamak, pirinç köşeler.
+function bavul(x, y, z, ry, w, h, d, c) {
+  const F = frameAt(x, y, z, ry);
+  bx(M.leather(c), F, 0, h / 2, 0, w, h, d);
+  for (const s of [-0.3, 0.3]) bx(M.leather('#6a4428'), F, s * w, h / 2, 0, 0.05, h + 0.01, d + 0.01, 0, false);
+  bx(M.iron('#3a3020'), F, 0, h + 0.04, 0, w * 0.25, 0.05, 0.05, 0, false);
+  for (const sx of [-1, 1]) for (const sy of [0, 1]) bx(M.gold(), F, sx * (w / 2 - 0.02), 0.03 + sy * (h - 0.06), 0, 0.05, 0.06, d + 0.02, 0, false);
+}
+
+// =====================================================================
 // Mekânlar
 // =====================================================================
 const BUILD = {
-  // 1930'lar Ankara, Ulus: meydan, taş iş hanları, anıt, uzakta kale.
+  // 1930'lar Ankara, Ulus: kesme taş kamu ve iş binaları, taş meydan, anıt, kale silüeti.
   ulus(p) {
-    dayEnv({ fogFar: 620 });
+    dayEnv({ fog: 0.0026 });
     if (p.yakin) return ulusCadde();
     const r = G.r;
     plane(M.dirt('#cdb894'), 900, 900, 5);
     plane(M.cobble('#d8cfbf'), 130, 130, 2.2, 0, 0, 0.01);
-    plane(M.slabs('#f0e8d8'), 62, 62, 2.6, 0, 0, 0.16);
+    plane(M.slabs('#f0e8d8'), 62, 62, 3.2, 0, 0, 0.16);
     slab(M.stone('#cfc4ad'), 62.4, 0.16, 62.4, 0, 0.07, 0, 2, { cast: false });
     curbRect(-31.2, 31.2, -31.2, 31.2, 0.2);
+    for (const s of [-1, 1]) { // meydanı bölen taş bantlar
+      bx(M.stone('#c2b69c'), null, s * 7, 0.165, 0, 0.6, 0.02, 62, 0, false);
+      bx(M.stone('#c2b69c'), null, 0, 0.165, s * 7 - 4, 62, 0.02, 0.6, 0, false);
+    }
     // anıt
     const st = M.stone('#cdbfa2');
     slab(st, 10, 0.5, 10, 0, 0.4, -4); slab(st, 8, 0.5, 8, 0, 0.9, -4); slab(st, 3.4, 4.6, 5.2, 0, 3.45, -4, 1.5);
     bx(st, null, 0, 5.9, -4, 3.9, 0.3, 5.7);
     const br = M.bronze();
-    bx(br, null, 0, 7.4, -4, 1.0, 1.1, 2.7); // at gövdesi
+    bx(br, null, 0, 7.4, -4, 1.0, 1.1, 2.7);
     for (const [lx, lz] of [[-0.3, -5], [0.3, -5], [-0.3, -3], [0.3, -3]]) cyl(br, null, lx, 6.5, lz, 0.1, 1.2, CYL6);
     put(BOX, br, null, 0, 8.2, -5.4, 0.5, 1.0, 0.6, 0.6, 0, 0);
     cyl(br, null, 0, 8.5, -3.8, 0.3, 1.3); put(SPH, br, null, 0, 9.35, -3.8, 0.42, 0.42, 0.42);
     collide(0, -4, 10, 10);
-    for (const [lx, lz] of [[-5.5, 1.5], [5.5, 1.5], [-5.5, -9.5], [5.5, -9.5]]) lamp(lx, lz, { h: 4.8 });
-    // kuzey: büyük taş han
-    building({ x: 0, z: -48, w: 34, d: 14, h: 14, floors: 3, wallMat: M.stone('#e0d1b0'), trim: '#efe5d0', arch: true, archAll: false, pediment: 1, roof: 'hip', roofH: 4, bay: 3.4, canopy: true, plinth: 1.2 });
-    building({ x: -30, z: -47, w: 22, d: 13, h: 11, floors: 3, color: '#e6d2ac', roof: 'hip', shutters: null, bay: 3.2 });
-    building({ x: 30, z: -47, w: 22, d: 13, h: 12, floors: 3, color: '#dcc8a8', roof: 'hip', arch: true, bay: 3.2 });
-    // batı ve doğu
-    building({ x: -48, z: -20, w: 24, d: 13, h: 11, ry: PI / 2, floors: 3, color: '#eadbc0', roof: 'hip', bay: 3.2 });
-    building({ x: -48, z: 8, w: 22, d: 13, h: 9.5, ry: PI / 2, floors: 2, wallMat: M.stone('#d9c7a2'), roof: 'hip', arch: true, bay: 3.4 });
-    building({ x: -47, z: 34, w: 20, d: 12, h: 10, ry: PI / 2, floors: 3, color: '#e3cfb0', roof: 'hip' });
-    building({ x: 48, z: -24, w: 30, d: 13, h: 12, ry: -PI / 2, floors: 3, color: '#e8d8bb', roof: 'flat', bay: 3, winW: 1.5 });
-    building({ x: 48, z: 26, w: 28, d: 13, h: 10, ry: -PI / 2, floors: 3, color: '#dbc6a4', roof: 'hip' });
+    for (const [lx, lz] of [[-5.5, 1.5], [5.5, 1.5], [-5.5, -9.5], [5.5, -9.5], [-29, 29], [29, 29], [-29, -29], [29, -29]]) lamp(lx, lz, { h: 4.8 });
+    // kuzey: sivri kemerli, çini kuşaklı, geniş saçaklı büyük taş han ve kubbeli köşe kuleleri
+    building({ x: 0, z: -48, w: 34, d: 14, h: 14, floors: 3, wallMat: M.stone('#e2d3b2'), trim: '#efe5d0', pointed: true, roof: 'hip', roofH: 3.6, eave: 1.1, brackets: true, cini: true, bay: 3.4, canopy: true, plinth: 1.2, doorSign: 'ANKARA TİCARET ŞİRKETİ' });
+    kule(-17.4, -41.2, 17.5); kule(17.4, -41.2, 17.5);
+    building({ x: -32, z: -47, w: 20, d: 13, h: 11, floors: 3, color: '#e6d2ac', roof: 'hip', eave: 0.9, brackets: true, bay: 3.2, shops: true, signs: TR });
+    building({ x: 32, z: -47, w: 20, d: 13, h: 12, floors: 3, color: '#dcc8a8', roof: 'hip', eave: 0.9, brackets: true, pointed: true, cini: true, bay: 3.2 });
+    building({ x: -48, z: -20, w: 24, d: 13, h: 11, ry: PI / 2, floors: 3, color: '#eadbc0', roof: 'hip', bay: 3.2, shops: true, signs: TR });
+    building({ x: -48, z: 8, w: 22, d: 13, h: 9.5, ry: PI / 2, floors: 2, wallMat: M.stone('#d9c7a2'), roof: 'hip', eave: 1, brackets: true, pointed: true, bay: 3.4 });
+    building({ x: -47, z: 34, w: 20, d: 12, h: 10, ry: PI / 2, floors: 3, color: '#e3cfb0', roof: 'hip', shops: true, signs: TR });
+    building({ x: 48, z: -24, w: 30, d: 13, h: 12, ry: -PI / 2, floors: 3, wallMat: M.stone('#e4d6ba'), roof: 'flat', bay: 3, winW: 1.5, canopy: true });
+    building({ x: 48, z: 26, w: 28, d: 13, h: 10, ry: -PI / 2, floors: 3, color: '#dbc6a4', roof: 'hip', shops: true, signs: TR });
     // güney: eski şehrin alçak evleri, arkada kale tepesi
     for (let k = 0; k < 7; k++) {
       const hx = -54 + k * 17 + r() * 4;
-      building({ x: hx, z: 52 + r() * 6, w: 10 + r() * 4, d: 9, h: 6.5, ry: PI, floors: 2, color: ['#efe6d3', '#e8d6b6', '#e2cfae'][k % 3], roof: 'hip', eave: 0.7, cumba: k % 2 === 0, shutters: '#7a5a3c', bay: 3, chimneys: 1 });
+      building({ x: hx, z: 52 + r() * 6, w: 10 + r() * 4, d: 9, h: 6.5, ry: PI, floors: 2, color: ['#efe6d3', '#e8d6b6', '#e2cfae'][k % 3], stoneGround: true, roof: 'hip', eave: 0.7, cumba: k % 2 === 0, cumbaWood: true, shutters: '#7a5a3c', bay: 3, chimneys: 1 });
     }
     hill(-30, 230, 150, 60, '#c2b083');
     hill(60, 260, 110, 38, '#bba97c');
-    const castle = (cx, cy, cz) => {
-      const cst = M.stone('#b4a68c');
-      for (let k = 0; k < 12; k++) {
-        const a = (k / 12) * PI * 2, a2 = ((k + 1) / 12) * PI * 2, R = 24;
-        const x1 = cx + Math.cos(a) * R, z1 = cz + Math.sin(a) * R, x2 = cx + Math.cos(a2) * R, z2 = cz + Math.sin(a2) * R;
-        const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(-(z2 - z1), x2 - x1);
-        place(wbox(cst, len, 7, 2.4, 2.5), null, (x1 + x2) / 2, cy + 3.5, (z1 + z2) / 2, { ry: ang });
-        const F = frameAt((x1 + x2) / 2, cy + 7, (z1 + z2) / 2, ang);
-        for (let m = -4; m <= 4; m++) bx(cst, F, m * (len / 9), 0.5, 0, 0.8, 1, 2.4);
-        cyl(cst, null, x1, cy + 5, z1, 2.6, 10);
-        for (let m = 0; m < 8; m++) { const b = (m / 8) * PI * 2; bx(cst, null, x1 + Math.cos(b) * 2.4, cy + 10.5, z1 + Math.sin(b) * 2.4, 0.9, 1, 0.9); }
-      }
-    };
-    castle(-30, 58, 230);
+    const cst = M.stone('#b4a68c'), cx = -30, cy = 58, cz = 230;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * PI * 2, a2 = ((k + 1) / 12) * PI * 2, R = 24;
+      const x1 = cx + Math.cos(a) * R, z1 = cz + Math.sin(a) * R, x2 = cx + Math.cos(a2) * R, z2 = cz + Math.sin(a2) * R;
+      const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(-(z2 - z1), x2 - x1);
+      place(wbox(cst, len, 7, 2.4, 2.5), null, (x1 + x2) / 2, cy + 3.5, (z1 + z2) / 2, { ry: ang });
+      const F = frameAt((x1 + x2) / 2, cy + 7, (z1 + z2) / 2, ang);
+      for (let m = -4; m <= 4; m++) bx(cst, F, m * (len / 9), 0.5, 0, 0.8, 1, 2.4);
+      cyl(cst, null, x1, cy + 5, z1, 2.6, 10);
+      for (let m = 0; m < 8; m++) { const b = (m / 8) * PI * 2; bx(cst, null, x1 + Math.cos(b) * 2.4, cy + 10.5, z1 + Math.sin(b) * 2.4, 0.9, 1, 0.9); }
+    }
     for (let k = 0; k < 14; k++) { // yamaçtaki evler
       const hx = -30 + (r() - 0.5) * 170, hz = 150 + r() * 50;
       const hy = Math.max(0, 60 * (1 - Math.hypot(hx + 30, hz - 230) / 150)) - 0.4;
@@ -1186,108 +1588,102 @@ const BUILD = {
     mosque(110, 140, PI, 1);
     for (let k = -2; k <= 2; k++) { sapling(k * 12, 30.2); sapling(k * 12 + 6, -30.2); }
     for (const zz of [-24, -12, 12, 24]) { sapling(-30.2, zz); sapling(30.2, zz); }
+    poles(-36, 48, -52); poles(36, 48, -52);
     G.anchors = { kale: V(-30, 70, 230), han: V(0, 9, -40.6), cadde: V(38, 0.2, 0) };
     G.start = [0, 22, 0];
     G.bounds = [-40, 44, -39, 44];
     G.shadowSpan = 75;
   },
-  // Şirketin bulunduğu cadde: kaldırım, korumalı fidanlar, yeni yapılar.
+  // Havran: Arnavut kaldırımlı dar sokak, taş zeminli cumbalı evler, bahçe duvarları, cami, çınar, çeşme.
   kasaba(p) {
-    dayEnv({ fogNear: 160, fogFar: 1100 });
+    dayEnv({ fog: 0.0016 });
     const r = G.r;
     plane(M.grass('#c4b98a'), 1400, 1400, 5);
     ridge(-380, 1800, 190, '#a7a58a');
     if (p.zeytin) return zeytinlik();
-    plane(M.cobble('#e0d4c0'), 10, 110, 2, 0, 4, 0.02);
-    plane(M.cobble('#e0d4c0'), 34, 28, 2, 0, -52, 0.02);
+    plane(M.cobble('#e6dac6'), 5.6, 112, 1.5, 0, 4, 0.02);
+    bx(M.stone('#bfb39c'), null, 0, 0.03, 4, 0.45, 0.03, 112, 0, false); // ortadaki su yolu
+    plane(M.cobble('#e6dac6'), 34, 28, 1.5, 0, -52, 0.02);
     plane(M.dirt('#cbb38c'), 4, 60, 3, 0, 84, 0.015);
-    const cols = ['#f1ebde', '#ece0c6', '#e9d9bd', '#f4efe4'];
-    for (let k = 0; k < 6; k++) {
-      const zz = 46 - k * 12.5;
-      for (const s of [-1, 1]) {
-        const w = 10 + r() * 2.5, d = 8.5;
-        building({ x: s * (5 + d / 2 + 0.2), z: zz + (r() - 0.5) * 1.5, w, d, h: 6.6, ry: -s * PI / 2, floors: 2, color: cols[(k + (s > 0)) % 4], roof: 'hip', eave: 0.75, roofH: 2.4, cumba: (k + (s > 0)) % 2 === 0, shutters: ['#6d4b30', '#5a5e48', '#7a5a3c'][k % 3], bay: 3.2, winW: 0.95, winH: 0.6, plinth: 1.1, plinthColor: '#c9bda4', chimneys: 1, trim: '#f3ede0', doorColor: '#5e3c22' });
+    const cols = ['#f3efe6', '#efe3cb', '#ece0c8', '#f6f2ea'], shut = ['#7d8a66', '#8a6a48', '#6d8290', '#9a7a58'];
+    for (const s of [-1, 1]) {
+      let zz = 54, k = 0;
+      while (zz > -34) {
+        const w = 8.5 + r() * 2.5, d = 8, zc = zz - w / 2;
+        building({ x: s * (2.8 + d / 2), z: zc, w, d, h: 6.4, ry: -s * PI / 2, floors: 2, color: cols[k % 4], stoneGround: true, stoneColor: '#ffffff', roof: 'hip', eave: 0.85, roofH: 2.2, brackets: true, cumba: (k + (s > 0)) % 2 === 0, cumbaWood: true, shutters: shut[(k + (s > 0 ? 2 : 0)) % 4], bay: 2.9, winW: 0.9, winH: 0.62, chimneys: 1, trim: '#f3ede0', doorColor: '#5e3c22', frameColor: '#e9e2d2' });
+        zz -= w; k++;
+        if (zz > -28) {
+          const gw = 3 + r() * 2.5, gz = zz - gw / 2;
+          gardenWall(s * 3.1, gz, gw, -s * PI / 2, r() < 0.6);
+          tree(s * 7.2, gz, 0.75 + r() * 0.3, r() < 0.5 ? 'zeytin' : 'yaprak');
+          zz -= gw;
+        }
       }
     }
     mosque(0, -72, 0, 0.85);
     tree(-10, -46, 1.9, 'cinar');
     bench(-10, -42.5, PI);
-    // çeşme
-    const st = M.stone('#d6cab2');
+    const st = M.stone('#d6cab2'); // çeşme
     slab(st, 3.2, 2.8, 1.0, 11, 1.4, -48); bx(st, null, 11, 2.95, -48, 3.6, 0.3, 1.3);
     put(ARCH, M.paint('#3a332b'), null, 11, 1.6, -47.48, 1.2, 1.2, 0.04, 0, 0, 0, false);
     bx(M.paint('#3a332b'), null, 11, 1.1, -47.49, 1.2, 1.0, 0.03, 0, false);
-    slab(st, 2.2, 0.5, 0.8, 11, 0.25, -47.1);
+    slab(M.marble('#e8e0d0'), 2.2, 0.5, 0.8, 11, 0.25, -47.1);
+    cyl(M.gold(), null, 11, 1.3, -47.3, 0.04, 0.3, CYL6);
     collide(11, -47.8, 3.4, 1.8);
-    for (let k = 0; k < 60; k++) { const a = r() * PI * 2, R = 30 + r() * 90; const tx_ = Math.cos(a) * R, tz = Math.sin(a) * R; if (Math.abs(tx_) > 16) tree(tx_, tz, 0.9 + r() * 0.5, 'zeytin'); }
+    for (let k = 0; k < 60; k++) { const a = r() * PI * 2, R = 30 + r() * 90; const x = Math.cos(a) * R, z = Math.sin(a) * R; if (Math.abs(x) > 16) tree(x, z, 0.9 + r() * 0.5, 'zeytin'); }
     G.anchors = { cami: V(0, 8, -66), dag: V(-180, 120, -470), patika: V(0, 0.2, 58) };
     G.start = [0, 44, 0];
     G.bounds = [-16, 16, -60, 62];
     G.shadowSpan = 80; G.shadowAt = [0, 0];
   },
-  // Tiergarten: çakıllı ağaçlı yol, sonunda Zafer Sütunu ve Reichstag.
+  // Tiergarten: çakıllı ağaçlı yol, çitler, dökme demir fenerler, sonunda Zafer Sütunu ve Reichstag.
   park() {
-    dayEnv({ fogFar: 480 });
+    dayEnv({ fog: 0.0032 });
     const r = G.r;
     plane(M.grass('#b8bc8c'), 900, 900, 4);
     plane(M.gravel('#e6dcc6'), 14, 190, 3, 0, -32, 0.02);
+    for (const s of [-1, 1]) bx(M.stone('#c9bfa8'), null, s * 7.1, 0.06, -32, 0.22, 0.12, 190, 0, false);
     const circle = new T.Mesh(new T.CircleGeometry(28, 64).rotateX(-PI / 2), M.gravel('#e6dcc6'));
     circle.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 18; });
     circle.position.set(0, 0.025, -152); circle.receiveShadow = true; G.group.add(circle);
-    for (const s of [-1, 1]) for (let zz = 56; zz > -122; zz -= 6) bx(M.leaf('#8f9a6a'), null, s * 8.1, 0.5, zz, 0.9, 1.0, 4.6);
+    for (const s of [-1, 1]) for (let zz = 56; zz > -122; zz -= 6) put(CROWNS[(r() * 3) | 0], M.leaf('#a3ae7c'), null, s * 8.1, 0.55, zz, 1.1, 1.2, 5.4);
     for (const s of [-1, 1]) for (let zz = 52; zz > -122; zz -= 10) tree(s * 11.5, zz + r() * 2, 1.25 + r() * 0.3);
-    for (let k = 0; k < 150; k++) {
-      const tx_ = (r() < 0.5 ? -1 : 1) * (17 + r() * 110), tz = 70 - r() * 220;
-      tree(tx_, tz, 1 + r() * 0.6);
-    }
+    for (let k = 0; k < 150; k++) tree((r() < 0.5 ? -1 : 1) * (17 + r() * 110), 70 - r() * 220, 1 + r() * 0.6);
     for (let zz = 40; zz > -120; zz -= 20) { bench(-7.2, zz, PI / 2); bench(7.2, zz - 10, -PI / 2); lamp(-7.3, zz - 10); lamp(7.3, zz); }
-    // Zafer Sütunu
-    const stn = M.stone('#d6c6a6'), red = M.stone('#a2645a');
-    slab(stn, 13, 2, 13, 0, 1, -152); slab(red, 9.5, 2.6, 9.5, 0, 3.3, -152);
-    cyl(red, null, 0, 8.4, -152, 3.6, 7.6);
-    for (let k = 0; k < 16; k++) { const a = (k / 16) * PI * 2; cyl(stn, null, Math.cos(a) * 4.35, 8.4, -152 + Math.sin(a) * 4.35, 0.32, 7.6); }
-    cyl(stn, null, 0, 12.6, -152, 4.9, 0.8);
-    cyl(stn, null, 0, 28, -152, 1.6, 30);
-    for (const y of [18, 25, 32]) cyl(M.gold(), null, 0, y, -152, 1.85, 1);
-    bx(stn, null, 0, 43.6, -152, 4, 1.2, 4);
-    const gold = M.gold();
-    put(CONE, gold, null, 0, 46.6, -152, 1.8, 4.8, 1.8);
-    put(SPH, gold, null, 0, 49.3, -152, 0.9, 0.9, 0.9);
-    for (const s of [-1, 1]) put(BOX, gold, null, s * 1.2, 48.2, -152.3, 0.2, 3.4, 1.6, 0, 0, s * 0.45);
-    collide(0, -152, 13, 13);
-    // Reichstag
-    const rs = M.stone('#cbbb9b');
+    siegessaule(0, -152);
+    const rs = M.stone('#cbbb9b'); // Reichstag
     slab(rs, 136, 26, 78, 0, 13, -262, 4);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) slab(rs, 16, 36, 16, sx * 60, 18, -262 + sz * 31, 4);
     for (let k = 0; k < 6; k++) cyl(rs, null, -12.5 + k * 5, 10, -221.5, 1.1, 16);
     slab(rs, 34, 3, 6, 0, 19.5, -221.5, 3);
     put(BOX, rs, null, -9, 23, -221.5, 19, 1.4, 6, 0, 0, 0.32); put(BOX, rs, null, 9, 23, -221.5, 19, 1.4, 6, 0, 0, -0.32);
     cyl(rs, null, 0, 31, -262, 15, 10);
-    put(HEMI, mat('dome', () => std({ color: '#6d7a80', roughness: 0.35, metalness: 0.7, wireframe: false })), null, 0, 36, -262, 30, 22, 30);
+    put(HEMI, M.glass(), null, 0, 36, -262, 30, 22, 30);
     G.anchors = { sutun: V(0, 36, -152), agaclar: V(-12.5, 5, 6), cikis: V(0, 0.2, 54) };
     G.start = [0, 40, 0];
     G.bounds = [-7.6, 7.6, -124, 58];
     G.shadowSpan = 90; G.shadowAt = [0, -30];
   },
-  // Berlin caddesi: beş katlı cepheler, vitrinler, tramvay rayları; gece hâli de var.
+  // Berlin: dört katlı Wilhelmine apartmanlar, rustik zemin, pilastrlar, ferforje balkonlar, vitrinler, ıhlamurlu bulvar.
   cadde(p) {
-    G.night ? nightEnv() : dayEnv({ fogFar: 420 });
+    G.night ? nightEnv() : dayEnv({ fog: 0.0034 });
     const r = G.r;
-    plane(M.setts(G.night ? '#b8b0a6' : '#d8d0c4'), 16, 420, 1.6, 0, 0, 0.01);
+    plane(M.gravel('#cfc6b4'), 900, 900, 4, 0, 0, -0.02);
+    plane(M.setts(G.night ? '#b8b0a6' : '#d8d0c4'), 14, 420, 1.6, 0, 0, 0.01);
     for (const s of [-1, 1]) sidewalk(s < 0 ? -13 : 7, s < 0 ? -7 : 13, -210, 210);
     for (const x of [-2.92, -1.48, 1.48, 2.92]) bx(M.iron('#6b655c'), null, x, 0.03, 0, 0.09, 0.05, 420, 0, false);
     const cols = ['#e2d6bf', '#d6c8ad', '#e8ddc9', '#cdbfa6', '#ddd0b6', '#c9b89a'];
     for (const s of [-1, 1]) {
       let zz = 200;
       while (zz > -200) {
-        const w = 15 + r() * 6, h = 18 + r() * 3.5, zc = zz - w / 2;
-        if (!(zc < -70 && zc > -92)) building({ x: s * (13 + 7), z: zc, w, d: 14, h, ry: -s * PI / 2, floors: 5, color: cols[(r() * cols.length) | 0], trim: '#efe6d4', roof: 'mansard', shops: true, balcony: [1, 2], pediment: 1, bay: 3.1, plinth: 0, chimneys: 2 });
+        const w = 14 + r() * 6, zc = zz - w / 2;
+        if (!(zc < -70 && zc > -92)) building({ x: s * 20, z: zc, w, d: 14, h: 15 + r() * 2.2, ry: -s * PI / 2, floors: 4, color: cols[(r() * cols.length) | 0], trim: '#efe6d4', roof: 'mansard', shops: true, signs: DE, rustic: true, pilasters: true, consoles: true, balcony: [1, 2], pediment: 1, bay: 3.1, plinth: 0, chimneys: 2 });
         zz -= w;
       }
     }
+    for (const s of [-1, 1]) for (let zz = 186; zz > -196; zz -= 13) if (!(zz < -68 && zz > -94) && !(s > 0 && Math.abs(zz + 10) < 4)) tree(s * 11.4, zz, 0.95 + r() * 0.2);
     for (let zz = 190; zz > -200; zz -= 18) { lamp(-7.4, zz, { h: 5 }); lamp(7.4, zz - 9, { h: 5 }); }
-    // ilan sütunu
-    const lx = 9.8, lz = -10;
+    const lx = 9.8, lz = -10; // ilan sütunu
     cyl(M.paint('#2f3a33'), null, lx, 0.25, lz, 0.82, 0.5);
     put(CYL, M.affiche(), null, lx, 1.95, lz, 1.4, 2.9, 1.4);
     cyl(M.paint('#2f3a33'), null, lx, 3.5, lz, 0.85, 0.2);
@@ -1295,42 +1691,48 @@ const BUILD = {
     collide(lx, lz, 1.5, 1.5);
     if (G.night) { // kabarenin girişi
       const F = frameAt(-13, 0, -14, PI / 2);
-      bx(M.emit('#ffcf8a', 2.4), F, 0, 4.0, 0.25, 5, 0.7, 0.3);
+      put(BOX, signMat('ATLANTIK', '#2a1410', '#ffd9a0', true), F, 0, 4.0, 0.25, 5, 0.8, 0.3);
       bx(M.iron(), F, 0, 3.4, 1.4, 6, 0.1, 2.8);
       for (let k = -5; k <= 5; k++) put(SPH, M.emit('#ffe2b0', 3), F, k * 0.5, 3.3, 2.75, 0.12, 0.12, 0.12, 0, 0, 0, false);
       G.lamps.push(Object.assign(V(-11, 3, -14), { i: 40, d: 18, c: '#ffb96a' }));
       G.anchors = { cephe: V(13, 9, -28), kapi: V(-11.4, 0.2, -14) };
       G.start = [-5, -4, 0.5];
     } else {
+      siegessaule(0, -250);
       G.anchors = { cephe: V(-13, 10, -26), park: V(0, 0.2, -64) };
       G.start = [0, 10, 0];
     }
     G.bounds = [-12.6, 12.6, -190, 190];
     G.shadowSpan = 60; G.shadowAt = [0, -10];
   },
-  // Sergi salonu: parke, lambri, tepe ışığı, yaldız çerçeveli tablolar.
+  // Sanat galerisi: balıksırtı parke, kartonpiyer, tavan ışıklığı, panolu duvarlar, yaldız çerçeveli tablolar.
   galeri(p) {
-    indoorEnv({ exposure: 1.05 });
-    G.hemi = 0.9; G.sunI = 1.4;
+    if (p.yakin) return portreOdasi();
+    indoorEnv({ exposure: 1.05, fog: ['#e6dcc8', 0.006], envSky: ['#f2ead8', '#d8ccb4', '#7a5c40'], envI: 0.45 });
+    G.hemi = 0.6; G.sunI = 1.4;
     const X0 = -8, X1 = 8, Z0 = -14, Z1 = 14, H = 6.2;
-    room(X0, X1, Z0, Z1, H, { floor: M.parquet('#d9c2a0'), wall: M.plaster('#c8c4ae'), ceil: M.plaster('#ece4d2') });
+    room(X0, X1, Z0, Z1, H, { floor: M.herring('#e6cba4'), floorS: 2.2, wall: M.plaster('#cfc8b0'), ceil: M.plaster('#ece4d2') });
     const wood = M.wood('#7a5a3c'), trim = M.plaster('#efe8d8');
     for (const side of ['n', 's', 'w', 'e']) {
       const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 'n' || side === 's' ? 16 : 28;
-      bx(wood, F, 0, 0.55, 0.03, len, 1.1, 0.06, 0, false);
-      bx(wood, F, 0, 1.12, 0.06, len, 0.08, 0.12, 0, false);
-      bx(trim, F, 0, 3.9, 0.04, len, 0.1, 0.08, 0, false);
-      bx(trim, F, 0, H - 0.2, 0.12, len, 0.4, 0.24, 0, false);
+      bx(wood, F, 0, 0.5, 0.03, len, 1.0, 0.06, 0, false);
+      bx(wood, F, 0, 1.03, 0.06, len, 0.08, 0.12, 0, false);
+      bx(wood, F, 0, 0.08, 0.06, len, 0.16, 0.1, 0, false);
+      bx(trim, F, 0, 4.4, 0.04, len, 0.1, 0.08, 0, false); // tablo çıtası
+      bx(trim, F, 0, H - 0.15, 0.16, len, 0.3, 0.32, 0, false); // kartonpiyer
+      bx(trim, F, 0, H - 0.38, 0.1, len, 0.14, 0.2, 0, false);
+      bx(trim, F, 0, H - 0.5, 0.06, len, 0.08, 0.12, 0, false);
+      for (let u = -len / 2 + 0.15; u < len / 2; u += 0.24) bx(trim, F, u, H - 0.6, 0.06, 0.1, 0.12, 0.1, 0, false);
     }
-    // tepe ışığı ve kasetler
-    bx(M.emit('#f6eedc', 1.1), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false);
-    for (let k = -5; k <= 5; k++) bx(trim, null, 0, H - 0.1, k * 2, 7.4, 0.2, 0.18, 0, false);
-    for (const s of [-1, 1]) bx(trim, null, s * 3.6, H - 0.1, 0, 0.18, 0.2, 20.4, 0, false);
-    // portre
+    bx(M.emit('#f6eedc', 1.1), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı
+    for (let k = -10; k <= 10; k++) bx(M.iron('#4a4642'), null, 0, H - 0.02, k, 7, 0.05, 0.05, 0, false);
+    for (let k = -3; k <= 3; k++) bx(M.iron('#4a4642'), null, k, H - 0.02, 0, 0.05, 0.05, 20, 0, false);
+    for (const s of [-1, 1]) bx(trim, null, s * 3.6, H - 0.15, 0, 0.3, 0.3, 20.4, 0, false);
+    for (const s of [-1, 1]) bx(trim, null, 0, H - 0.15, s * 10.1, 7.5, 0.3, 0.3, 0, false);
     const N = wallFrame('n', X0, X1, Z0, Z1);
     painting3d(N, 0, 2.5, 1.5, 2.0, 'portre');
     for (const s of [-1, 1]) { cyl(M.gold(), null, s * 1.2, 0.5, -12.4, 0.05, 1.0, CYL6); put(SPH, M.gold(), null, s * 1.2, 1.04, -12.4, 0.12, 0.12, 0.12); bx(M.gold(), null, s * 1.2, 0.03, -12.4, 0.36, 0.05, 0.36); }
-    put(CYL, M.velvet('#ffffff'), null, 0, 0.9, -12.4, 0.05, 2.4, 0.05, 0, 0, PI / 2);
+    put(CYL, M.velvet('#ffffff'), null, 0, 0.92, -12.4, 0.05, 2.4, 0.05, 0, 0, PI / 2);
     collide(0, -12.4, 2.6, 0.4);
     const spot = new T.SpotLight('#ffe7c4', 60, 12, 0.36, 0.6, 1.4);
     spot.position.set(0, 5.6, -9); spot.target.position.set(0, 2.5, -14); G.lights.push(spot, spot.target);
@@ -1339,11 +1741,10 @@ const BUILD = {
     [['manzara2', 1.8, 1.3], ['soyut', 1.3, 1.7], ['natur', 1.2, 1.5], ['manzara', 2.0, 1.4]].forEach(([k, w, h], i) => painting3d(Wf, -9 + i * 6, 2.5, w, h, k));
     [['soyut2', 1.4, 1.8], ['manzara', 1.8, 1.2], ['soyut', 1.2, 1.2], ['manzara2', 1.6, 1.2]].forEach(([k, w, h], i) => painting3d(Ef, -9 + i * 6, 2.5, w, h, k));
     painting3d(Sf, -5, 2.4, 1.6, 1.2, 'manzara2'); painting3d(Sf, 5, 2.4, 1.2, 1.6, 'soyut2');
-    // kapı
-    bx(M.paint('#2a221b'), Sf, 0, 1.6, 0.02, 2.2, 3.2, 0.04, 0, false);
+    bx(M.paint('#2a221b'), Sf, 0, 1.6, 0.02, 2.2, 3.2, 0.04, 0, false); // kapı
     for (const s of [-1, 1]) bx(trim, Sf, s * 1.25, 1.65, 0.08, 0.3, 3.3, 0.16);
     bx(trim, Sf, 0, 3.4, 0.1, 3, 0.35, 0.2);
-    for (const zz of [-2, 5]) { // banklar
+    for (const zz of [-2, 5]) {
       const F = frameAt(0, 0, zz);
       bx(M.velvet('#a3453a'), F, 0, 0.47, 0, 0.8, 0.12, 2.8);
       bx(wood, F, 0, 0.39, 0, 0.86, 0.06, 2.9);
@@ -1351,111 +1752,142 @@ const BUILD = {
       collide(0, zz, 1, 3);
     }
     for (const zz of [-8, 0, 8]) G.lamps.push(Object.assign(V(0, 5.4, zz), { i: 14, d: 18, c: '#fff0d8' }));
-    G.anchors = { portre: V(0, 2.5, -13.7), tablolar: V(-7.7, 2.5, -3), 'portre-on': V(0, 0.2, -7.5), salon: V(0, 0.2, 6.8) };
-    G.start = p.yakin ? [0, -9.8, 0] : [0, 10.5, 0];
+    G.anchors = { portre: V(0, 2.5, -13.7), tablolar: V(-7.7, 2.5, -3), 'portre-on': V(0, 0.2, -7.5) };
+    G.start = [0, 10.5, 0];
     G.shadowSpan = 18; G.shadowAt = [0, 0];
   },
-  // Atlantik: sahne, kadife perdeler, yuvarlak masalar, bar.
+  // Atlantik: lambrili, aynalı, bölmeli camlı, mermer masalı, pirinç avizeli loş Berlin lokali.
   kabare() {
-    indoorEnv({ exposure: 1.15 });
-    G.hemi = 0.28; G.sunI = 0.35; G.maxLamps = 12;
+    indoorEnv({ exposure: 1.2, fog: ['#2a1a10', 0.02], envSky: ['#7a5636', '#40281a', '#180e08'], envI: 0.4 });
+    G.hemi = 0.22; G.sunI = 0.3; G.maxLamps = 12;
     const X0 = -11, X1 = 11, Z0 = -10, Z1 = 10, H = 5.6;
-    room(X0, X1, Z0, Z1, H, { floor: M.wood('#6a4a32'), wall: M.wallpaper('#ffffff'), ceil: M.plaster('#4a3626') });
+    room(X0, X1, Z0, Z1, H, { floor: M.wood('#8a6444'), floorS: 3, wall: M.wallpaper('#ffffff'), ceil: M.plaster('#6a5038') });
     G.bounds = [X0 + 0.5, X1 - 0.5, -3.6, Z1 - 0.5];
-    const dark = M.wood('#4a3020'), vel = M.velvet('#ffffff'), gold = M.gold();
-    for (const side of ['s', 'w', 'e']) { const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 's' ? 22 : 20; bx(dark, F, 0, 0.6, 0.03, len, 1.2, 0.06, 0, false); bx(gold, F, 0, 1.22, 0.05, len, 0.05, 0.08, 0, false); }
+    const lam = M.wood('#7a4e2e'), dark = M.wood('#4a2e1a'), vel = M.velvet('#ffffff'), brass = M.gold();
+    for (const side of ['s', 'w', 'e']) { // ahşap lambri
+      const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 's' ? 22 : 20;
+      bx(lam, F, 0, 1.15, 0.03, len, 2.3, 0.06, 0, false);
+      bx(dark, F, 0, 2.33, 0.08, len, 0.12, 0.16, 0, false);
+      bx(dark, F, 0, 0.09, 0.07, len, 0.18, 0.14, 0, false);
+      for (let u = -len / 2 + 0.75; u < len / 2 - 0.5; u += 1.25) for (const [y, ph] of [[0.65, 0.75], [1.65, 0.95]]) {
+        bx(dark, F, u, y + ph / 2, 0.075, 1.0, 0.05, 0.04, 0, false); bx(dark, F, u, y - ph / 2, 0.075, 1.0, 0.05, 0.04, 0, false);
+        bx(dark, F, u - 0.48, y, 0.075, 0.05, ph, 0.04, 0, false); bx(dark, F, u + 0.48, y, 0.075, 0.05, ph, 0.04, 0, false);
+      }
+      bx(dark, F, 0, H - 0.2, 0.12, len, 0.4, 0.24, 0, false);
+    }
+    // sokağa bakan bölmeli pencereler, üstte renkli camlar
+    const Wf = wallFrame('w', X0, X1, Z0, Z1);
+    const pane = mat('gecepen', () => std({ map: tx('gecepen'), emissive: '#ffffff', emissiveMap: tx('gecepen'), emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.2 }));
+    const stain = ['#8a2a1e', '#c9a04a', '#2f5a6a', '#4a6a3a'];
+    for (const u of [-7, -2, 3]) {
+      const w = 1.6, h = 2.3, y0 = 2.55;
+      put(BOX, pane, Wf, u, y0 + h / 2, 0.03, w, h, 0.02, 0, 0, 0, false);
+      for (const s of [-1, 1]) bx(dark, Wf, u + s * (w / 2 + 0.06), y0 + h / 2, 0.08, 0.12, h + 0.24, 0.12);
+      bx(dark, Wf, u, y0 + h + 0.06, 0.08, w + 0.24, 0.12, 0.12); bx(dark, Wf, u, y0 - 0.06, 0.12, w + 0.4, 0.1, 0.26);
+      for (let i = 1; i < 4; i++) bx(M.iron('#2a2622'), Wf, u - w / 2 + (i * w) / 4, y0 + h / 2, 0.05, 0.03, h, 0.03, 0, false);
+      for (let j = 1; j < 6; j++) bx(M.iron('#2a2622'), Wf, u, y0 + (j * h) / 6, 0.05, w, 0.03, 0.03, 0, false);
+      for (let i = 0; i < 4; i++) put(BOX, M.emit(stain[(i + u + 8) % 4], 0.6), Wf, u - w / 2 + (i + 0.5) * (w / 4), y0 + h - h / 12, 0.045, w / 4 - 0.04, h / 6 - 0.04, 0.01, 0, 0, 0, false);
+      for (const s of [-1, 1]) for (let k = 0; k < 4; k++) cyl(vel, Wf, u + s * (w / 2 + 0.3 + k * 0.12), y0 + h / 2 + 0.2, 0.25, 0.09, h + 0.6);
+    }
     // sahne
     slab(M.wood('#5b3b26'), 17, 0.9, 6.2, 0, 0.45, -7);
-    bx(gold, null, 0, 0.88, -3.9, 17, 0.06, 0.08, 0, false);
+    bx(brass, null, 0, 0.88, -3.9, 17, 0.06, 0.08, 0, false);
     for (let k = -8; k <= 8; k++) put(SPH, M.emit('#ffe0a8', 3), null, k, 0.95, -4.05, 0.12, 0.12, 0.12, 0, 0, 0, false);
-    for (const s of [-1, 1]) { slab(M.plaster('#6b4a34'), 1.2, H, 1.0, s * 9.1, H / 2, -4.2); bx(gold, null, s * 8.5, H / 2, -3.7, 0.08, H, 0.08, 0, false); }
+    for (const s of [-1, 1]) { slab(M.plaster('#6b4a34'), 1.2, H, 1.0, s * 9.1, H / 2, -4.2); bx(brass, null, s * 8.5, H / 2, -3.7, 0.08, H, 0.08, 0, false); }
     slab(M.plaster('#6b4a34'), 19.4, 1.1, 1.0, 0, H - 0.55, -4.2);
-    for (const s of [-1, 1]) for (let k = 0; k < 12; k++) cyl(vel, null, s * (5.4 + k * 0.25), 0.9 + 2.0, -4.6 - (k % 2) * 0.12, 0.17, 4.0);
+    for (const s of [-1, 1]) for (let k = 0; k < 12; k++) cyl(vel, null, s * (5.4 + k * 0.25), 2.9, -4.6 - (k % 2) * 0.12, 0.17, 4.0);
     for (let k = 0; k < 34; k++) cyl(vel, null, -8.3 + k * 0.5, H - 1.5, -4.75, 0.2, 1.0);
     bx(vel, null, 0, 2.9, -9.85, 16, 4.6, 0.1);
-    // kuyruklu piyano
-    const pf = frameAt(-4.5, 0.9, -7.2, 0.5), lac = M.paint('#111014');
+    const pf = frameAt(-4.5, 0.9, -7.2, 0.5), lac = M.paint('#111014'); // kuyruklu piyano
     bx(lac, pf, 0, 0.75, 0, 1.5, 0.35, 2.0); put(CYL, lac, pf, 0.25, 0.75, -0.7, 1.4, 0.35, 1.0);
-    for (const [lx, lz] of [[-0.6, 0.8], [0.6, 0.8], [0, -0.9]]) bx(lac, pf, lx, 0.3, lz, 0.1, 0.6, 0.1);
+    for (const [px, pz] of [[-0.6, 0.8], [0.6, 0.8], [0, -0.9]]) bx(lac, pf, px, 0.3, pz, 0.1, 0.6, 0.1);
     bx(M.paint('#f0ead8'), pf, 0, 0.62, 1.02, 1.3, 0.06, 0.14);
     cyl(M.iron(), null, 1.2, 1.7, -5.6, 0.02, 1.6, CYL6); put(SPH, M.iron(), null, 1.2, 2.55, -5.6, 0.12, 0.16, 0.12);
     const spot = new T.SpotLight('#ffd9a0', 120, 18, 0.42, 0.5, 1.4);
-    spot.position.set(0, 5.2, 4); spot.target.position.set(0, 1.2, -7); spot.castShadow = false; G.lights.push(spot, spot.target);
-    // masalar
-    const cloth = M.plaster('#f0e6d4'), iron = M.iron();
+    spot.position.set(0, 5.2, 4); spot.target.position.set(0, 1.2, -7); G.lights.push(spot, spot.target);
+    // mermer tablalı masalar ve Viyana sandalyeleri
+    const iron = M.iron(), marble = M.marble('#ffffff');
     for (const zz of [-1.6, 2.4, 6.4]) for (const xx of [-7.5, -3.7, 0, 3.7, 7.5]) {
       if (xx === 0 && zz === 6.4) continue;
       if (xx === 7.5 && zz > 0) continue;
-      const tx_ = xx + (G.r() - 0.5) * 0.4, tz = zz + (G.r() - 0.5) * 0.4;
-      cyl(iron, null, tx_, 0.37, tz, 0.05, 0.74, CYL6); cyl(iron, null, tx_, 0.02, tz, 0.28, 0.04);
-      cyl(cloth, null, tx_, 0.76, tz, 0.5, 0.04); put(CYL, cloth, null, tx_, 0.66, tz, 1.04, 0.2, 1.04);
-      cyl(M.gold(), null, tx_, 0.88, tz, 0.06, 0.2, CYL6);
-      put(CONE, M.emit('#ffb867', 1.6), null, tx_, 1.07, tz, 0.3, 0.22, 0.3, 0, 0, 0, false);
+      const x = xx + (G.r() - 0.5) * 0.4, z = zz + (G.r() - 0.5) * 0.4;
+      cyl(iron, null, x, 0.37, z, 0.05, 0.74, CYL6); cyl(iron, null, x, 0.03, z, 0.3, 0.06);
+      cyl(marble, null, x, 0.76, z, 0.48, 0.04); cyl(brass, null, x, 0.735, z, 0.5, 0.02);
+      cyl(brass, null, x, 0.88, z, 0.05, 0.2, CYL6);
+      put(CONE, M.emit('#ffb867', 1.6), null, x, 1.07, z, 0.3, 0.22, 0.3, 0, 0, 0, false);
       for (let c = 0; c < 3; c++) {
-        const a = (c / 3) * PI * 2 + G.r(), cx = tx_ + Math.cos(a) * 0.85, cz = tz + Math.sin(a) * 0.85;
-        const CF = frameAt(cx, 0, cz, -a - PI / 2), bw = M.wood('#3a2416');
+        const a = (c / 3) * PI * 2 + G.r(), sx = x + Math.cos(a) * 0.85, sz = z + Math.sin(a) * 0.85;
+        const CF = frameAt(sx, 0, sz, -a - PI / 2), bw = M.wood('#3a2416');
         put(CYL, bw, CF, 0, 0.46, 0, 0.44, 0.05, 0.44);
-        for (const [lx, lz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) bx(bw, CF, lx, 0.23, lz, 0.035, 0.46, 0.035);
+        for (const [qx, qz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) bx(bw, CF, qx, 0.23, qz, 0.035, 0.46, 0.035);
         bx(bw, CF, 0, 0.75, 0.21, 0.4, 0.5, 0.04);
       }
-      collide(tx_, tz, 1.1, 1.1);
+      collide(x, z, 1.1, 1.1);
     }
-    // bar
+    // bar, arkasında ayna ve şişe rafları
     const bf = frameAt(9.8, 0, 3.2, -PI / 2);
     place(wbox(dark, 8, 1.1, 1.0, 1.5), bf, 0, 0.55, 0.3);
-    bx(M.stone('#2a2522'), bf, 0, 1.12, 0.3, 8.2, 0.06, 1.15);
+    bx(marble, bf, 0, 1.12, 0.3, 8.2, 0.06, 1.15);
+    bx(brass, bf, 0, 0.12, 0.85, 8, 0.05, 0.05, 0, false);
+    bx(M.mirror(), bf, 0, 2.3, -1.07, 7.6, 1.9, 0.02, 0, false);
     for (const y of [1.6, 2.2, 2.8]) bx(dark, bf, 0, y, -0.95, 7.6, 0.05, 0.3);
     for (let k = 0; k < 40; k++) {
       const y = [1.6, 2.2, 2.8][k % 3] + 0.17, u = -3.6 + (k / 40) * 7.2;
-      put(CYL6, mat('bottle' + (k % 4), () => std({ color: ['#3d5a3a', '#6b3a1e', '#2a3a4a', '#a88a4a'][k % 4], roughness: 0.15, metalness: 0.3 })), bf, u, y, -0.95, 0.1, 0.3, 0.1);
+      put(CYL6, mat('bottle' + (k % 4), () => std({ color: ['#3d5a3a', '#6b3a1e', '#2a3a4a', '#a88a4a'][k % 4], roughness: 0.12, metalness: 0.3 })), bf, u, y, -0.95, 0.1, 0.3, 0.1);
     }
     collide(9.8, 3.2, 1.6, 8);
-    for (const [x, z] of [[-4, 2], [4, 2], [-4, 7], [4, 7]]) {
-      cyl(M.gold(), null, x, H - 0.3, z, 0.02, 0.6, CYL6);
-      for (let k = 0; k < 6; k++) { const a = (k / 6) * PI * 2; put(SPH, M.emit('#ffd8a0', 2.6), null, x + Math.cos(a) * 0.4, H - 0.75, z + Math.sin(a) * 0.4, 0.14, 0.14, 0.14, 0, 0, 0, false); }
-      cyl(M.gold(), null, x, H - 0.72, z, 0.45, 0.04);
+    // pirinç avizeler
+    for (const [x, z] of [[-4, 1.5], [4, 1.5], [-4, 6.5], [4, 6.5]]) {
+      cyl(brass, null, x, H - 0.35, z, 0.02, 0.7, CYL6);
+      cyl(brass, null, x, H - 0.75, z, 0.12, 0.18);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * PI * 2;
+        put(CYL6, brass, null, x + Math.cos(a) * 0.25, H - 0.78, z + Math.sin(a) * 0.25, 0.03, 0.5, 0.03, 0, PI - a, PI / 2);
+        put(CYL6, brass, null, x + Math.cos(a) * 0.5, H - 0.72, z + Math.sin(a) * 0.5, 0.06, 0.12, 0.06);
+        put(SPH, M.emit('#ffd8a0', 2.4), null, x + Math.cos(a) * 0.5, H - 0.6, z + Math.sin(a) * 0.5, 0.13, 0.16, 0.13, 0, 0, 0, false);
+      }
       G.lamps.push(Object.assign(V(x, H - 0.9, z), { i: 9, d: 14, c: '#ffc78a' }));
     }
-    for (const s of [-1, 1]) for (const zz of [-1, 5]) { G.lamps.push(Object.assign(V(s * 10.5, 2.4, zz), { i: 3, d: 6, c: '#ffb070' })); put(HEMI, M.emit('#ffc27a', 2), null, s * 10.85, 2.3, zz, 0.4, 0.3, 0.2, 0, 0, s * PI / 2, false); }
-    // giriş kapısı
+    for (const s of [-1, 1]) for (const zz of [-0.5, 4.5]) { G.lamps.push(Object.assign(V(s * 10.5, 2.6, zz), { i: 3, d: 6, c: '#ffb070' })); put(HEMI, M.emit('#ffc27a', 2), null, s * 10.85, 2.6, zz, 0.4, 0.3, 0.2, 0, 0, s * PI / 2, false); }
+    // giriş: kapı ve iki yanında yaldız çerçeveli aynalar
     const Sf = wallFrame('s', X0, X1, Z0, Z1);
     bx(M.wood('#3a2416'), Sf, 0, 1.3, 0.04, 2, 2.6, 0.06, 0, false);
-    bx(gold, Sf, 0, 2.75, 0.06, 2.4, 0.12, 0.08, 0, false);
+    bx(brass, Sf, 0, 2.75, 0.06, 2.4, 0.12, 0.08, 0, false);
     put(BOX, M.emit('#ffe0b0', 2.5), Sf, 0, 3.05, 0.06, 1.2, 0.22, 0.04, 0, 0, 0, false);
+    for (const u of [-6.5, 6.5]) { bx(brass, Sf, u, 3.7, 0.06, 2.0, 2.4, 0.1); put(BOX, M.mirror(), Sf, u, 3.7, 0.12, 1.75, 2.15, 0.02, 0, 0, 0, false); }
     G.anchors = { sahne: V(0, 2.6, -7), masalar: V(-3.7, 1.3, 2.4), kapi: V(0, 0.2, 9.1) };
     G.start = [0, 6.8, 0];
     G.shadowSpan = 16; G.shadowAt = [0, 0];
   },
-  // Ankara Garı: 1937 binası (cephe) ya da peron.
+  // Ankara Garı (1937): anıtsal taş cephe ya da çelik-cam saçaklı peron.
   gar(p) {
-    dayEnv({ fogFar: 520 });
+    dayEnv({ fog: 0.003 });
     if (p.peron) return peron();
     const r = G.r, stn = M.stone('#ddd0b4'), trim = M.plaster('#efe6d2');
     plane(M.dirt('#c9b58e'), 900, 900, 5);
-    plane(M.slabs('#ece3d2'), 150, 46, 2.6, 0, 12, 0.02);
+    plane(M.slabs('#ece3d2'), 150, 46, 3.2, 0, 12, 0.02);
     plane(M.cobble('#d4cab8'), 220, 14, 2, 0, 42, 0.015);
     curbRect(-75, 75, -11, 35, 0.14);
-    // orta kütle
-    slab(stn, 27, 18, 16, 0, 9, -18, 3);
-    for (let k = 0; k < 9; k++) slab(stn, 0.7, 13.2, 0.9, -11.2 + k * 2.8, 7.8, -9.6, 1.5);
-    for (let k = 0; k < 8; k++) bx(M.glass(), null, -9.8 + k * 2.8, 7.8, -9.97, 2.1, 12.6, 0.05, 0, false);
-    for (let k = 0; k < 8; k++) for (let m = 1; m < 6; m++) bx(M.iron(), null, -9.8 + k * 2.8, 1.5 + m * 2.1, -9.92, 2.1, 0.06, 0.06, 0, false);
-    slab(stn, 27.6, 3.4, 1.2, 0, 16.2, -9.4, 2);
+    slab(stn, 27, 18, 16, 0, 9, -18, 4.5);
+    for (let k = 0; k < 9; k++) slab(stn, 0.8, 13.2, 1.0, -11.2 + k * 2.8, 7.8, -9.55, 2);
+    for (let k = 0; k < 8; k++) for (let m = 0; m < 6; m++) put(BOX, mat('hol', () => std({ map: tx('hol'), roughness: 0.05, metalness: 0.2, envMapIntensity: 2 })), null, -9.8 + k * 2.8, 2.55 + m * 2.1, -9.97, 2.0, 2.1, 0.05, 0, 0, 0, false);
+    for (let k = 0; k < 8; k++) for (let m = 1; m < 6; m++) bx(M.iron(), null, -9.8 + k * 2.8, 1.5 + m * 2.1, -9.92, 2.0, 0.06, 0.06, 0, false);
+    slab(stn, 27.6, 3.4, 1.2, 0, 16.2, -9.4, 3);
+    bx(trim, null, 0, 17.95, -9.4, 28.2, 0.3, 1.5);
     put(CYL, M.clock(), null, 0, 16.2, -8.75, 2.6, 0.1, 2.6, PI / 2, 0, 0);
-    cyl(M.iron(), null, 0, 16.2, -8.8, 1.42, 0.06);
+    put(CYL, M.iron(), null, 0, 16.2, -8.82, 3.0, 0.06, 3.0, PI / 2, 0, 0);
     slab(trim, 22, 0.45, 5.4, 0, 4.4, -7.2, 2);
     for (let k = 0; k < 3; k++) slab(stn, 18 - k * 0.6, 0.18, 1.2 - k * 0.3, 0, 0.09 + k * 0.18, -8.6 - k * 0.25, 2);
     collide(0, -18, 27, 16);
-    // kanatlar
-    for (const s of [-1, 1]) building({ x: s * 39, z: -16, w: 52, d: 12, h: 10.5, floors: 2, wallMat: M.plaster('#e6dac0'), trim: '#efe6d2', roof: 'flat', bay: 2.6, winW: 1.7, winH: 0.5, door: false, plinth: 1.0, chimneys: 0 });
+    for (const s of [-1, 1]) building({ x: s * 39, z: -16, w: 52, d: 12, h: 10.5, floors: 2, wallMat: M.stone('#e2d5ba'), trim: '#efe6d2', roof: 'flat', bay: 2.6, winW: 1.7, winH: 0.5, door: false, plinth: 1.0, chimneys: 0, consoles: true });
     for (const s of [-1, 1]) {
       cyl(M.paint('#efeae0'), null, s * 11, 8, 4, 0.1, 16, CYL6);
       put(BOX, M.paint('#b3261e'), null, s * 11 + 1.3, 14.6, 4, 2.6, 1.7, 0.03, 0, 0, 0, true);
       collide(s * 11, 4, 0.4, 0.4);
     }
-    for (let xx = -66; xx <= 66; xx += 12) if (Math.abs(xx) > 14) { tree(xx, 30, 0.9 + r() * 0.3); }
+    for (let xx = -66; xx <= 66; xx += 12) if (Math.abs(xx) > 14) tree(xx, 30, 0.9 + r() * 0.3);
     for (const xx of [-24, -12, 12, 24]) lamp(xx, 22, { h: 5 });
-    // yandaki hat ve lokomotif
+    bavul(-3.5, 0, -5.4, 0.3, 0.75, 0.5, 0.24, '#e8d2b4'); bavul(-3.5, 0.5, -5.35, 0.1, 0.6, 0.36, 0.2, '#d8c0a0'); collide(-3.5, -5.4, 1, 0.8);
     track(78, -120, 120); track(84, -120, 120);
     for (let zz = -60; zz < 60; zz += 2.5) cyl(M.iron(), null, 70, 0.7, zz, 0.03, 1.4, CYL6);
     bx(M.iron(), null, 70, 1.35, 0, 0.05, 0.05, 120, 0, false);
@@ -1479,14 +1911,15 @@ function ulusCadde() {
     while (zz > -150) {
       const w = 12 + r() * 7, zc = zz - w / 2;
       if (!(zc < -40 && zc > -56)) {
-        const modern = r() < 0.25;
-        building({ x: s * (10 + 6.5), z: zc, w, d: 13, h: modern ? 12 : 8 + r() * 3.5, ry: -s * PI / 2, floors: modern ? 4 : 3, color: cols[(r() * cols.length) | 0], roof: modern ? 'flat' : 'hip', eave: 0.6, winW: modern ? 1.7 : 1.2, arch: !modern && r() < 0.4, bay: modern ? 2.6 : 3.2, canopy: modern, chimneys: modern ? 0 : 2 });
+        const modern = r() < 0.25, stoneF = !modern && r() < 0.35;
+        building({ x: s * 16.5, z: zc, w, d: 13, h: modern ? 12 : 8 + r() * 3.5, ry: -s * PI / 2, floors: modern ? 4 : 3, color: cols[(r() * cols.length) | 0], wallMat: stoneF ? M.stone('#e0d0ae') : undefined, roof: modern ? 'flat' : 'hip', eave: modern ? 0.45 : 0.9, brackets: !modern, winW: modern ? 1.7 : 1.2, pointed: stoneF, arch: !modern && !stoneF && r() < 0.4, bay: modern ? 2.6 : 3.2, canopy: modern, shops: !modern && r() < 0.6, signs: TR, chimneys: modern ? 0 : 2 });
       }
       zz -= w + (r() < 0.3 ? 3 : 0.4);
     }
   }
   for (const s of [-1, 1]) for (let zz = 80; zz > -150; zz -= 10) if (!(zz < -38 && zz > -58)) sapling(s * 7.6, zz + (s > 0 ? 0 : 5));
   for (let zz = 75; zz > -150; zz -= 22) { lamp(-6.4, zz, { h: 4.6 }); lamp(6.4, zz - 11, { h: 4.6 }); }
+  poles(-9.3, 88, -150, 28); poles(9.3, 74, -150, 28);
   hill(-120, -320, 160, 70, '#c2b083');
   G.anchors = { fidan: V(7.6, 2.2, 30), meydan: V(0, 0.2, 58) };
   G.start = [0, 44, 0];
@@ -1498,7 +1931,7 @@ function zeytinlik() {
   const r = G.r;
   plane(M.dirt('#cfb894'), 3.2, 120, 2.5, 0, -20, 0.02);
   for (const zw of [-4, -20, -36, -52]) for (const s of [-1, 1]) { // kuru taş seki duvarları
-    slab(M.stone('#c2b496'), 38, 0.8, 0.9, s * 21.6, 0.4, zw, 1.2);
+    slab(M.moloz('#d2c6ae'), 38, 0.85, 0.9, s * 21.6, 0.42, zw, 1.6);
     collide(s * 21.6, zw, 38, 0.9);
   }
   for (let row = 0; row < 5; row++) for (let k = -5; k <= 5; k++) {
@@ -1508,7 +1941,7 @@ function zeytinlik() {
     tree(xx, zz - 4, 1 + r() * 0.35, 'zeytin');
   }
   tree(4.6, -10, 1.35, 'zeytin');
-  building({ x: -16, z: -28, w: 5, d: 4, h: 3, floors: 1, wallMat: M.stone('#c8b99a'), roof: 'gable', roofH: 1.4, eave: 0.3, door: true, plinth: 0, chimneys: 0, bay: 5, winW: 0.6 });
+  building({ x: -16, z: -28, w: 5, d: 4, h: 3, floors: 1, wallMat: M.moloz('#d8ccb4'), roof: 'gable', roofH: 1.4, eave: 0.3, door: true, plinth: 0, chimneys: 0, bay: 5, winW: 0.6, shutters: '#8a6a48' });
   for (let k = 0; k < 120; k++) { const a = r() * PI * 2, R = 45 + r() * 120; tree(Math.cos(a) * R, Math.sin(a) * R - 20, 0.9 + r() * 0.4, 'zeytin'); }
   G.anchors = { zeytin: V(4.6, 2.4, -10), patika: V(0, 0.2, 26) };
   G.start = [0, 14, 0];
@@ -1516,31 +1949,97 @@ function zeytinlik() {
   G.shadowSpan = 60; G.shadowAt = [0, -10];
 }
 
+// Galerinin arka odası: tek portreye ayrılmış, ipek duvar kaplamalı küçük salon.
+function portreOdasi() {
+  indoorEnv({ exposure: 1.1, envSky: ['#d8c8a8', '#8a6a48', '#3a2818'], envI: 0.35 });
+  G.hemi = 0.4; G.sunI = 0.5;
+  const X0 = -4.5, X1 = 4.5, Z0 = -5, Z1 = 5, H = 5;
+  room(X0, X1, Z0, Z1, H, { floor: M.herring('#dcbc92'), floorS: 2.2, wall: M.damask('#a7bca8'), ceil: M.plaster('#ece4d2') });
+  const wood = M.wood('#6a4a30'), trim = M.plaster('#efe8d8');
+  for (const side of ['n', 's', 'w', 'e']) {
+    const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 'n' || side === 's' ? 9 : 10;
+    bx(wood, F, 0, 0.6, 0.03, len, 1.2, 0.06, 0, false);
+    bx(wood, F, 0, 1.23, 0.07, len, 0.1, 0.14, 0, false);
+    for (let u = -len / 2 + 0.6; u < len / 2 - 0.4; u += 1.1) {
+      bx(wood, F, u, 0.95, 0.07, 0.8, 0.04, 0.03, 0, false); bx(wood, F, u, 0.3, 0.07, 0.8, 0.04, 0.03, 0, false);
+      bx(wood, F, u - 0.4, 0.62, 0.07, 0.04, 0.66, 0.03, 0, false); bx(wood, F, u + 0.4, 0.62, 0.07, 0.04, 0.66, 0.03, 0, false);
+    }
+    bx(trim, F, 0, H - 0.15, 0.15, len, 0.3, 0.3, 0, false);
+    bx(trim, F, 0, H - 0.36, 0.09, len, 0.12, 0.18, 0, false);
+    for (let u = -len / 2 + 0.12; u < len / 2; u += 0.22) bx(trim, F, u, H - 0.48, 0.05, 0.09, 0.1, 0.08, 0, false);
+  }
+  put(CYL, trim, null, 0, H - 0.02, 0, 1.6, 0.05, 1.6); // tavan göbeği
+  cyl(M.gold(), null, 0, H - 0.5, 0, 0.02, 1.0, CYL6);
+  for (let k = 0; k < 5; k++) { const a = (k / 5) * PI * 2; put(SPH, M.emit('#ffe2b0', 2.2), null, Math.cos(a) * 0.35, H - 1.0, Math.sin(a) * 0.35, 0.12, 0.15, 0.12, 0, 0, 0, false); }
+  G.lamps.push(Object.assign(V(0, H - 1.2, 0), { i: 8, d: 12, c: '#ffd9a8' }));
+  const N = wallFrame('n', X0, X1, Z0, Z1);
+  painting3d(N, 0, 2.55, 1.4, 1.85, 'portre');
+  for (const s of [-1, 1]) { // tablo lambaları
+    put(HEMI, M.emit('#ffd8a0', 2), N, s * 1.7, 2.6, 0.1, 0.3, 0.25, 0.2, PI / 2, 0, 0, false);
+    G.lamps.push(Object.assign(V(s * 1.7, 2.6, -4.6), { i: 2.5, d: 5, c: '#ffc890' }));
+  }
+  const spot = new T.SpotLight('#ffe7c4', 40, 9, 0.38, 0.55, 1.4);
+  spot.position.set(0, 4.6, -1.5); spot.target.position.set(0, 2.55, -5); G.lights.push(spot, spot.target);
+  painting3d(wallFrame('w', X0, X1, Z0, Z1), 0, 2.5, 1.2, 0.9, 'manzara2');
+  painting3d(wallFrame('e', X0, X1, Z0, Z1), 0, 2.5, 0.9, 1.15, 'natur');
+  for (const s of [-1, 1]) { cyl(M.gold(), null, s * 1.1, 0.5, -3.9, 0.05, 1.0, CYL6); put(SPH, M.gold(), null, s * 1.1, 1.04, -3.9, 0.12, 0.12, 0.12); bx(M.gold(), null, s * 1.1, 0.03, -3.9, 0.36, 0.05, 0.36); }
+  put(CYL, M.velvet('#ffffff'), null, 0, 0.92, -3.9, 0.05, 2.2, 0.05, 0, 0, PI / 2);
+  collide(0, -3.9, 2.4, 0.4);
+  const F = frameAt(0, 0, 0.4, PI / 2); // galeri bankı
+  bx(M.velvet('#7a2e26'), F, 0, 0.47, 0, 0.75, 0.12, 2.4);
+  bx(wood, F, 0, 0.39, 0, 0.82, 0.06, 2.5);
+  for (const sx of [-0.3, 0.3]) for (const sz of [-1.1, 1.1]) bx(wood, F, sx, 0.19, sz, 0.08, 0.38, 0.08);
+  collide(0, 0.4, 2.6, 0.9);
+  const Sf = wallFrame('s', X0, X1, Z0, Z1); // salona açılan kapı
+  bx(M.paint('#2a221b'), Sf, 0, 1.5, 0.02, 1.8, 3.0, 0.04, 0, false);
+  for (const s of [-1, 1]) bx(trim, Sf, s * 1.05, 1.55, 0.08, 0.28, 3.1, 0.16);
+  bx(trim, Sf, 0, 3.2, 0.1, 2.6, 0.3, 0.2);
+  G.anchors = { portre: V(0, 2.55, -4.8), salon: V(0, 0.2, 4.0) };
+  G.start = [1.2, 3.4, 0.2];
+  G.shadowSpan = 8; G.shadowAt = [0, 0];
+}
+
 function peron() {
-  const r = G.r, iron = M.iron('#3a3632');
+  const iron = M.iron('#3a3632'), steel = M.iron('#41454a');
   plane(M.gravel('#9c9078'), 600, 600, 3, 0, 0, -1.0);
   slab(M.slabs('#ddd3c0'), 9, 1.0, 200, 0, -0.5, -20, 2.4);
   for (const s of [-1, 1]) bx(M.stone('#f0ead8'), null, s * 4.3, 0.005, -20, 0.35, 0.02, 200, 0, false);
   for (const s of [-1, 1]) track(s * 8.6, -140, 100, -1.0);
-  // saçak
+  // dökme demir sütunlar, kafes kirişler ve çelik-cam saçak
+  const glassR = mat('camcati', () => std({ color: '#c9d4d6', roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 1.5 }));
   for (let zz = -92; zz <= 44; zz += 9) {
     cyl(iron, null, 0, 2.3, zz, 0.15, 4.6);
-    cyl(iron, null, 0, 0.12, zz, 0.28, 0.24);
-    for (const s of [-1, 1]) put(BOX, iron, null, s * 1.4, 4.2, zz, 3.0, 0.12, 0.12, 0, 0, s * 0.32);
-    collide(0, zz, 0.4, 0.4);
+    cyl(iron, null, 0, 0.12, zz, 0.28, 0.24); cyl(iron, null, 0, 0.45, zz, 0.2, 0.3);
+    for (const y of [1.2, 3.6]) cyl(iron, null, 0, y, zz, 0.2, 0.08);
+    put(CONE, iron, null, 0, 4.45, zz, 0.7, 0.4, 0.7, PI, 0, 0);
+    bx(steel, null, 0, 4.62, zz, 10, 0.06, 0.06);
+    for (const s of [-1, 1]) {
+      put(BOX, steel, null, s * 2.5, 5.1, zz, 5.25, 0.16, 0.12, 0, 0, -s * 0.197);
+      put(BOX, steel, null, s * 1.4, 4.3, zz, 2.6, 0.1, 0.1, 0, 0, s * 0.32);
+      for (const k of [1.25, 2.5, 3.75]) { const top = 5.6 - k * 0.2; bx(steel, null, s * k, (4.62 + top) / 2, zz, 0.05, top - 4.62, 0.05); }
+    }
+    collide(0, zz, 0.45, 0.45);
   }
-  slab(M.plaster('#e2d8c4'), 8, 0.25, 142, 0, 4.75, -24, 2);
-  for (const s of [-1, 1]) bx(M.wood('#6e5338'), null, s * 4.0, 4.45, -24, 0.06, 0.6, 142, 0, false);
-  // saat ve banklar
+  for (const x of [-4.6, -3.4, -2.2, -1, 0, 1, 2.2, 3.4, 4.6]) bx(steel, null, x, 5.62 - Math.abs(x) * 0.2 + 0.08, -24, 0.08, 0.1, 142);
+  for (const s of [-1, 1]) {
+    put(BOX, glassR, null, s * 2.5, 5.22, -24, 5.3, 0.02, 142, 0, 0, -s * 0.197, false);
+    bx(steel, null, s * 5.05, 4.62, -24, 0.18, 0.14, 142);
+  }
+  // saat, banklar, bavullar
   bx(iron, null, 0, 3.55, -6, 0.3, 0.5, 0.3);
   for (const s of [-1, 1]) { cyl(M.paint('#22201c'), null, 0, 3.0, -6 + s * 0.13, 0.5, 0.16); put(CYL, M.clock(), null, 0, 3.0, -6 + s * 0.22, 0.88, 0.02, 0.88, PI / 2, 0, 0); }
   for (let zz = -80; zz < 40; zz += 18) { bench(-1.6, zz + 4, PI / 2); bench(1.6, zz + 13, -PI / 2); }
+  const cols = ['#e8d2b4', '#d8c0a0', '#c8a888', '#e0c8a8'];
+  for (const zz of [-40, -14, 6]) {
+    bavul(-2.9, 0, zz, 0.3, 0.75, 0.5, 0.24, cols[0]);
+    bavul(-2.9, 0.5, zz + 0.05, 0.1, 0.6, 0.38, 0.2, cols[1]);
+    bavul(-2.75, 0, zz + 0.75, 1.4, 0.55, 0.7, 0.2, cols[2]);
+    collide(-2.9, zz + 0.3, 0.9, 1.4);
+  }
   for (const zz of [-30, 12]) { const F = frameAt(-2.6, 0, zz, 0.2); for (const [a, b, c] of [[0.5, 0.3, 0.8], [0.4, 0.35, 0.55], [0.3, 0.75, 0.45]]) bx(M.wood('#6e5236'), F, 0, b, 0, c, a, 0.5); collide(-2.6, zz, 1, 1); }
-  // tren
   loco(8.6, -46, -1.0);
   for (let k = 0; k < 3; k++) coach(8.6, -33 + k * 21, -1.0);
-  // istasyon binası (sol hattın ötesinde)
-  building({ x: -21, z: -20, w: 140, d: 10, h: 10, y: -1, ry: PI / 2, floors: 2, wallMat: M.plaster('#e6dac0'), roof: 'flat', bay: 3, winW: 1.6, door: false, chimneys: 0 });
+  building({ x: -21, z: -20, w: 140, d: 10, h: 10, y: -1, ry: PI / 2, floors: 2, wallMat: M.stone('#e2d5ba'), roof: 'flat', bay: 3, winW: 1.6, door: false, chimneys: 0, consoles: true });
   G.anchors = { peron: V(0, 3.0, -6), gar: V(0, 0.2, 22) };
   G.start = [-1.6, 11, 0];
   G.bounds = [-3.9, 3.9, -96, 48];
@@ -1575,7 +2074,7 @@ function coach(x, z, y = 0) {
   for (const s of [-1, 1]) {
     for (let k = 0; k < 9; k++) {
       bx(M.paint('#e7dcc4'), F, s * 1.46, 2.5, -8 + k * 2, 0.02, 1.0, 1.36, 0, false);
-      bx(M.glass(), F, s * 1.485, 2.5, -8 + k * 2, 0.02, 0.85, 1.2, 0, false);
+      bx(M.win(k % 4), F, s * 1.485, 2.5, -8 + k * 2, 0.02, 0.85, 1.2, 0, false);
     }
     bx(M.gold(), F, s * 1.47, 1.7, 0, 0.02, 0.06, 18.6, 0, false);
   }
