@@ -1079,3 +1079,25 @@ p { text-wrap: pretty; }
 .intro-skip { border: 0; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 6px; }
 .intro-skip:hover { text-decoration-color: #D9BD83; }
 .intro-title { font-size: clamp(3rem, 1.8rem + 5.6vw, 5.75rem); line-height: .98; }
+
+/* Harita işaretçileri: bordo palet, ince altın halka */
+.pin {
+  min-width: 2.125rem; height: 2.125rem; padding: 0 0.5rem;
+  border: 1px solid rgba(217,189,131,.55); outline: 0;
+  background: #3A1219; color: #EADBC0;
+  font: 500 1.0625rem/1 var(--serif-display);
+  box-shadow: 0 0 0 3px rgba(38,13,18,.55), 0 4px 10px rgba(0,0,0,.45);
+  transition: background-color .3s var(--ease-out), color .3s, border-color .3s, transform .45s var(--ease-out), box-shadow .3s;
+}
+.pin:hover { background: #5C1A25; color: #F0E9DE; border-color: #D9BD83; transform: translate(-50%, -50%) scale(1.06); }
+.pin.is-active {
+  background: #7A1F2D; color: #F7EEDC; border-color: #D9BD83; outline: 0;
+  transform: translate(-50%, -50%) scale(1.22);
+  box-shadow: 0 0 0 3px #260D12, 0 0 0 4px rgba(217,189,131,.6), 0 6px 14px rgba(0,0,0,.5);
+}
+.pin.is-active::after { inset: -9px; border: 1px solid rgba(217,189,131,.55); }
+.pin-group { font-size: 0.9375rem; letter-spacing: 0.02em; }
+.route-track { stroke: #5C1A25; }
+.route-line { stroke: #C7707C; }
+.step-ticks button.is-active .tl-node,
+[data-theme="dark"] .step-ticks button.is-active .tl-node { background: #7A1F2D; border-color: #D9BD83; }
