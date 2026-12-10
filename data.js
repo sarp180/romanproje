@@ -19,7 +19,7 @@
  *  gorsel.not  : Görseli bulacak kişiye not (sitede gösterilmez).
  *  gorsel.src  : İsteğe bağlı görsel yolu (ör. "gorseller/berlin.jpg"). Boşsa açıklama, levha olarak gösterilir.
  *
- * NOT: Alıntılar, ilk cümle dışında, kullanılan baskıyla karşılaştırılıp doğrulanmalıdır.
+ * NOT: Alıntıların sayfa numaraları, kullanılan baskıya göre eklenmelidir.
  */
 window.STORYMAP = {
   siteUrl: "https://sarp180.github.io/romanproje/",
@@ -88,8 +88,8 @@ window.STORYMAP = {
       historicalContext:
         "Edremit Körfezi çevresi, zeytin ve zeytinyağı üretimiyle bilinir; zeytinyağından sabun yapımı bölgenin köklü geçim kaynaklarındandır. Raif'in babasının işi bu yerel ekonomiyle örtüşür. Sabahattin Ali'nin çocukluğunun bir bölümünün Edremit'te geçtiği bilinir; Havran'ın romana girmesi yazarın tanıdığı bir coğrafyayı kullandığını düşündürür.",
       alinti: {
-        metin: "Hayatımı, kimseye açılmadan, kendi içimde yaşamaya o yıllarda alışmıştım.",
-        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+        metin: "İnsanlara ne kadar çok muhtaç olursam onlardan kaçmak ihtiyacım da o kadar artıyordu.",
+        kaynak: "Sayfa no. eklenecek"
       },
       gorsel: {
         src: "",
@@ -117,8 +117,8 @@ window.STORYMAP = {
       historicalContext:
         "Birinci Dünya Savaşı'ndan yenik çıkan Almanya'da Weimar Cumhuriyeti dönemi yaşanmaktadır; 1923'te para değerini neredeyse tamamen yitirir. Bu bunalıma rağmen Berlin, sanat, tiyatro ve gece hayatıyla Avrupa'nın en canlı şehirlerinden biridir. Tiergarten, şehrin ortasındaki büyük park olarak bu kalabalığın içindeki nefes alma alanıdır. Sabahattin Ali'nin kendisi de 1928-1930 yılları arasında dil öğrenimi için Almanya'da bulunmuştur.",
       alinti: {
-        metin: "Bu koca şehrin kalabalığı içinde kendimi hiç olmadığım kadar yalnız ve hiç olmadığım kadar hür hissediyordum.",
-        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+        metin: "Tamamen yalnızım... Ama Berlin'de değil... Bütün dünyada yalnızım... Küçükten beri...",
+        kaynak: "Sayfa no. eklenecek"
       },
       gorsel: {
         src: "",
@@ -147,8 +147,8 @@ window.STORYMAP = {
       historicalContext:
         "1920'lerin Berlin'inde dışavurumculuk ve 'Yeni Nesnellik' gibi akımlar sergilerde yan yana görülür; galeriler genç sanatçılar için önemli bir görünürlük alanıdır. Kadın ressamların sanat ortamında daha görünür olmaya başladığı bu dönem, bir kadın sanatçının kendi portresini sergilemesini tarihsel olarak anlamlı kılar.",
       alinti: {
-        metin: "Bu yüzde, bir insanın bütün yalnızlığını ve bütün inadını aynı anda görüyordum.",
-        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+        metin: "", // Resim sahnesinden bir cümle eklenecek (kendi baskınızdan, sayfa numarasıyla).
+        kaynak: ""
       },
       gorsel: {
         src: "",
@@ -177,8 +177,8 @@ window.STORYMAP = {
       historicalContext:
         "Weimar Berlin'i kabareleri, dans salonları ve canlı gece hayatıyla tanınır. Bu dönemde kısa saçlı, çalışan ve bağımsızlığını savunan 'Yeni Kadın' tipi kentte görünür hâle gelir. Maria Puder'in kişiliği, dönemin bu toplumsal değişimini yansıtır; Raif'in Türkiye'den getirdiği kadın-erkek anlayışıyla çatışması da buradan doğar.",
       alinti: {
-        metin: "Benden hiçbir şey istemeyen bir insanın yanında ilk defa kendim olabiliyordum.",
-        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+        metin: "Şuna dikkat edin ki, benden herhangi bir şey istediğiniz gün her şey bitmiş demektir.",
+        kaynak: "Sayfa no. eklenecek"
       },
       gorsel: {
         src: "",
@@ -206,8 +206,8 @@ window.STORYMAP = {
       historicalContext:
         "Ankara Garı, 1937'de mimar Şekip Akalın'ın tasarımıyla açılmış, art deco çizgileriyle Cumhuriyet'in modern yüzünün simgelerinden biri olmuştur. Demiryolu, erken Cumhuriyet döneminde ülkeyi birleştiren modernleşme projesinin parçasıdır. Kürk Mantolu Madonna ilk olarak 1940-41'de Hakikat gazetesinde tefrika edilmiş, 1943'te kitap olarak yayımlanmıştır.",
       alinti: {
-        metin: "Bekledim; trenler geldi, gitti. Gelmesini beklediğim tek kişi hiçbirinden inmedi.",
-        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+        metin: "Yalnız kaçırılan fırsatlar asla akıldan çıkmıyor ve her hatırlayışta insanın içini sızlatıyor.",
+        kaynak: "Sayfa no. eklenecek"
       },
       gorsel: {
         src: "",
