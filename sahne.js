@@ -28,14 +28,14 @@ export async function openScene(stop, ctx) {
   // Bakış noktaları arasında doğrudan geçiş; gezilen noktalar işaretlenir.
   S.seen = new Set();
   const nav = $('#period-points');
-  nav.replaceChildren(...stop.donemSahnesi.noktalar.map((p, i) => {
+  if (nav) nav.replaceChildren(...stop.donemSahnesi.noktalar.map((p, i) => {
     const b = document.createElement('button');
     b.type = 'button'; b.dataset.p = i; b.setAttribute('aria-pressed', 'false');
     b.innerHTML = `<span class="pp-no">${i + 1}</span>`;
     b.append(p.ad);
     return b;
   }));
-  nav.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && +b.dataset.p !== S.i) showPoint(+b.dataset.p, true); };
+  if (nav) nav.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && +b.dataset.p !== S.i) showPoint(+b.dataset.p, true); };
   $('#period-hint').hidden = false;
   $('#period').showModal();
   resize();
@@ -308,7 +308,7 @@ async function showPoint(i, animate) {
   syncWorld(W, true);
   $('#period-sub').textContent = `${[S.stop.sehir, S.stop.ulke].filter(Boolean).join(', ') || S.stop.yer} · ${S.stop.zaman} · ${i + 1}/${pts.length}. bakış noktası`;
   S.seen.add(i);
-  $('#period-points').querySelectorAll('[data-p]').forEach((b) => { const k = +b.dataset.p; b.setAttribute('aria-pressed', k === i); b.classList.toggle('is-seen', S.seen.has(k)); });
+  $('#period-points')?.querySelectorAll('[data-p]').forEach((b) => { const k = +b.dataset.p; b.setAttribute('aria-pressed', k === i); b.classList.toggle('is-seen', S.seen.has(k)); });
   closeCard(false);
   buildSpots(p, W);
 
