@@ -391,7 +391,7 @@ p { text-wrap: pretty; }
 }
 .period-stage:active { cursor: grabbing; }
 .period-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.period-canvas { display: block; width: 100%; height: 100%; }
+.period-canvas { display: block; width: 100%; height: 100%; filter: sepia(.22) saturate(.92); }
 .period-fade { position: absolute; inset: 0; background: #efe4cb; opacity: 0; pointer-events: none; }
 .period-spots { position: absolute; inset: 0; pointer-events: none; }
 .spot {
@@ -415,10 +415,25 @@ p { text-wrap: pretty; }
   padding: 0.3125rem 0.625rem; background: rgba(247,244,239,.92); border: 1px solid #1C1B18;
   font: 500 0.8125rem/1.2 var(--sans); white-space: nowrap;
 }
+.spot.is-far .spot-label { display: none; }
+.period-move {
+  position: absolute; left: 1rem; bottom: 1rem; display: grid; gap: 0.375rem;
+  grid-template-columns: repeat(3, 3rem); grid-template-areas: ". fwd ." "left back right";
+}
+.period-move button {
+  display: grid; place-items: center; width: 3rem; height: 3rem; padding: 0; cursor: pointer;
+  background: rgba(247,244,239,.9); color: #1C1B18; border: 1px solid #1C1B18;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.period-move button:active { background: #1C1B18; color: #F7F4EF; }
+.period-move button:focus-visible { outline: 2px solid #9E3B24; outline-offset: 2px; }
+.mv-fwd { grid-area: fwd; } .mv-back { grid-area: back; } .mv-left { grid-area: left; } .mv-right { grid-area: right; }
+.icon-flip { transform: rotate(180deg); }
 .period-hint {
-  position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); margin: 0;
+  position: absolute; left: 50%; top: 1rem; transform: translateX(-50%); margin: 0;
   padding: 0.4375rem 0.875rem; background: rgba(28,27,24,.72); color: #F7F4EF;
-  font: 400 0.8125rem/1.3 var(--sans); pointer-events: none; white-space: nowrap;
+  font: 400 0.8125rem/1.3 var(--sans); pointer-events: none;
+  width: max-content; max-width: calc(100% - 2rem); text-align: center;
 }
 .period-hint[hidden] { display: none; }
 .period-card {

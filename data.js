@@ -9,14 +9,14 @@
  *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
  *  kitap.kunye : Kapaktaki künye şeridi (dönemler ve kısa okuma rehberi).
  *  theme       : Durağın edebî teması; durak başlığının üstünde görünür (ör. "Yabancılaşma").
- *  donemSahnesi: "Dönemde Gez" 360° sahnesi. Her bakış noktası (noktalar[]):
- *                tur: ulus | kasaba | park | cadde | galeri | kabare | gar  (çizim türü)
- *                yakin / zeytin / gece / peron: çizim seçenekleri
- *                bilgiler[]: { yaw (derece, sağa +), pitch (yukarı +), baslik, aciklama,
+ *  donemSahnesi: "Dönemde Gez" 3B sahnesi. Her bakış noktası (noktalar[]) ayrı bir mekândır:
+ *                tur: ulus | kasaba | park | cadde | galeri | kabare | gar  (sahne.js içindeki mekân kurgusu)
+ *                yakin / zeytin / gece / peron: aynı türün farklı hâli
+ *                bilgiler[]: { nesne (mekândaki nokta adı), baslik, aciklama,
  *                              gorsel: { src, aciklama, kaynak, sayfa } }  (isteğe bağlı arşiv fotoğrafı)
- *                gecisler[]: { hedef (nokta sırası), yaw, etiket }
- *                pano: { src, yaw, genislik, kaynak }  (isteğe bağlı: panoramanın içine yerleştirilecek dönem fotoğrafı)
- *                Görsel için CORS izni olan bir adres gerekir (ör. upload.wikimedia.org).
+ *                gecisler[]: { hedef (nokta sırası), nesne, etiket }
+ *                pano: { src, kaynak }  (isteğe bağlı: başlangıçta bir sergi panosuna doku olarak konan dönem fotoğrafı)
+ *                Dış adresteki görsel için CORS izni gerekir; en sağlamı fotoğrafı depoya (ör. arsiv/) koymaktır.
  *  koordinat   : [enlem, boylam]
  *  streetViewEmbedUrl: Site içinde açılan 360° sokak görünümünün gömme adresi.
  *                Google Haritalar'da sokak görünümünü aç > Paylaş > "Harita yerleştirin" > src="..." içindeki adres.
@@ -88,14 +88,12 @@ window.STORYMAP = {
             "tur": "ulus",
             "bilgiler": [
               {
-                "yaw": -120,
-                "pitch": 9,
+                "nesne": "kale",
                 "baslik": "Ankara Kalesi",
                 "aciklama": "Eski Ankara, kalenin eteklerine kurulmuş küçük bir Anadolu şehriydi. 1923'te başkent olunca resmî ve ticari hayat kalenin altındaki Ulus çevresinde toplandı."
               },
               {
-                "yaw": 40,
-                "pitch": 4,
+                "nesne": "han",
                 "baslik": "Yeni iş binaları",
                 "aciklama": "1920'ler ve 1930'larda Ulus'ta bankalar, oteller ve iş hanları yükseldi. Raif Efendi'nin mütercim olarak çalıştığı türden şirketler bu yeni iş merkezlerinde yer alıyordu."
               }
@@ -103,7 +101,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 1,
-                "yaw": 0,
+                "nesne": "cadde",
                 "etiket": "Şirketin caddesine yürü"
               }
             ]
@@ -114,8 +112,7 @@ window.STORYMAP = {
             "yakin": true,
             "bilgiler": [
               {
-                "yaw": 70,
-                "pitch": 6,
+                "nesne": "fidan",
                 "baslik": "Memurlar şehri",
                 "aciklama": "Kuruluş yıllarının Ankara'sında nüfusun önemli bir bölümü devlet memurları ve şirket çalışanlarıydı. Yeni dikilen fidanlar, şehrin henüz kurulmakta olduğunu hatırlatıyordu."
               }
@@ -123,7 +120,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 0,
-                "yaw": 180,
+                "nesne": "meydan",
                 "etiket": "Meydana dön"
               }
             ]
@@ -167,14 +164,12 @@ window.STORYMAP = {
             "tur": "kasaba",
             "bilgiler": [
               {
-                "yaw": 4,
-                "pitch": 5,
+                "nesne": "cami",
                 "baslik": "Taş evler ve cami",
                 "aciklama": "Havran, Edremit Körfezi'nin iç kesiminde küçük bir kasabadır. Raif'in çocukluğu bu ağır, değişmeyen taşra düzeninde geçer."
               },
               {
-                "yaw": -100,
-                "pitch": 12,
+                "nesne": "dag",
                 "baslik": "Kaz Dağları",
                 "aciklama": "Körfezin kuzeyinde yükselen Kaz Dağları (antik adıyla İda), bölgenin iklimini ve çevresindeki zeytinlikleri besler."
               }
@@ -182,7 +177,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 1,
-                "yaw": 120,
+                "nesne": "patika",
                 "etiket": "Zeytinliklere çık"
               }
             ]
@@ -193,8 +188,7 @@ window.STORYMAP = {
             "zeytin": true,
             "bilgiler": [
               {
-                "yaw": 30,
-                "pitch": 2,
+                "nesne": "zeytin",
                 "baslik": "Zeytin ve sabun",
                 "aciklama": "Edremit Körfezi çevresinde zeytinyağı ve zeytinyağından sabun üretimi yüzyıllardır sürer. Raif'in babası da bu işle uğraşır ve oğlunu sabunculuğu öğrenmesi için Almanya'ya gönderir."
               }
@@ -202,7 +196,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 0,
-                "yaw": -60,
+                "nesne": "patika",
                 "etiket": "Kasabaya in"
               }
             ]
@@ -247,14 +241,12 @@ window.STORYMAP = {
             "tur": "park",
             "bilgiler": [
               {
-                "yaw": 0,
-                "pitch": 10,
+                "nesne": "sutun",
                 "baslik": "Zafer Sütunu",
                 "aciklama": "Raif'in Berlin'de olduğu yıllarda Zafer Sütunu (Siegessäule), parkın kenarındaki Königsplatz'ta, Reichstag binasının önünde duruyordu. Bugünkü yerine, parkın ortasına 1939'da taşındı."
               },
               {
-                "yaw": 140,
-                "pitch": 4,
+                "nesne": "agaclar",
                 "baslik": "Kentin ortasında bir orman",
                 "aciklama": "Bir zamanlar av alanı olan Tiergarten, 1920'lerde Berlinlilerin yürüyüş yeriydi. Raif'in kimseyle konuşmadan saatlerce dolaştığı yerler böyle parklardır."
               }
@@ -262,7 +254,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 1,
-                "yaw": 180,
+                "nesne": "cikis",
                 "etiket": "Şehir sokaklarına çık"
               }
             ]
@@ -272,8 +264,7 @@ window.STORYMAP = {
             "tur": "cadde",
             "bilgiler": [
               {
-                "yaw": 60,
-                "pitch": 14,
+                "nesne": "cephe",
                 "baslik": "Enflasyon yılları",
                 "aciklama": "1923'te Alman markı neredeyse tamamen değerini yitirdi; fiyatlar gün içinde birkaç kez değişebiliyordu. Yabancı parayla yaşayanlar için hayat ucuz, Berlinliler için ağırdı."
               }
@@ -281,7 +272,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 0,
-                "yaw": 0,
+                "nesne": "park",
                 "etiket": "Parka dön"
               }
             ]
@@ -326,14 +317,12 @@ window.STORYMAP = {
             "tur": "galeri",
             "bilgiler": [
               {
-                "yaw": 0,
-                "pitch": -9,
+                "nesne": "portre",
                 "baslik": "Kürk mantolu kadın",
                 "aciklama": "Raif'in önünde günlerce durduğu otoportre. Romanda resmin ressamı da modeli de Maria Puder'dir; Raif ona içinden 'Kürk Mantolu Madonna' adını verir. Sahnedeki tablo temsilîdir."
               },
               {
-                "yaw": -80,
-                "pitch": 6,
+                "nesne": "tablolar",
                 "baslik": "Yeni ressamlar",
                 "aciklama": "1920'lerin Berlin'inde dışavurumculuk ve Yeni Nesnellik gibi akımlar sergilerde yan yana görülürdü; genç ressamlar için sergiler görünür olmanın başlıca yoluydu."
               }
@@ -341,7 +330,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 1,
-                "yaw": 0,
+                "nesne": "portre-on",
                 "etiket": "Portreye yaklaş"
               }
             ]
@@ -352,8 +341,7 @@ window.STORYMAP = {
             "yakin": true,
             "bilgiler": [
               {
-                "yaw": 22,
-                "pitch": 14,
+                "nesne": "portre",
                 "baslik": "Harpiler Madonnası",
                 "aciklama": "Raif, portredeki yüzü Andrea del Sarto'nun 1517 tarihli 'Harpiler Madonnası' tablosundaki Meryem'e benzetir. Bu tablo bugün Floransa'daki Uffizi Galerisi'ndedir."
               }
@@ -361,7 +349,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 0,
-                "yaw": 180,
+                "nesne": "salon",
                 "etiket": "Salona dön"
               }
             ]
@@ -405,14 +393,12 @@ window.STORYMAP = {
             "tur": "kabare",
             "bilgiler": [
               {
-                "yaw": 0,
-                "pitch": 8,
+                "nesne": "sahne",
                 "baslik": "Sahne",
                 "aciklama": "Weimar Berlin'inin kabarelerinde şarkı, dans ve hiciv bir aradaydı. Romanda Maria'nın geceleri çalıştığı Atlantik de böyle bir eğlence yeridir."
               },
               {
-                "yaw": -110,
-                "pitch": -12,
+                "nesne": "masalar",
                 "baslik": "Masalar",
                 "aciklama": "Raif, Maria'yı görmek için bu salona gelir; kalabalığın, müziğin ve dumanın içinde yine kenarda, sessiz bir izleyici olarak kalır."
               }
@@ -420,7 +406,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 1,
-                "yaw": 180,
+                "nesne": "kapi",
                 "etiket": "Gece sokağına çık"
               }
             ]
@@ -431,8 +417,7 @@ window.STORYMAP = {
             "gece": true,
             "bilgiler": [
               {
-                "yaw": -50,
-                "pitch": 12,
+                "nesne": "cephe",
                 "baslik": "Yeni Kadın",
                 "aciklama": "1920'lerde çalışan, kısa saçlı ve bağımsızlığını savunan 'Yeni Kadın' tipi Berlin sokaklarında görünür hâle geldi. Maria Puder bu kuşağın bir temsilcisidir."
               }
@@ -440,7 +425,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 0,
-                "yaw": 0,
+                "nesne": "kapi",
                 "etiket": "Kabareye dön"
               }
             ]
@@ -485,14 +470,12 @@ window.STORYMAP = {
             "tur": "gar",
             "bilgiler": [
               {
-                "yaw": 0,
-                "pitch": 27,
+                "nesne": "cephe",
                 "baslik": "1937 binası",
                 "aciklama": "Ankara Garı'nın bugünkü binası, mimar Şekip Akalın'ın tasarımıyla 1937'de açıldı; yatay hatlarıyla dönemin modern mimarisini yansıtır."
               },
               {
-                "yaw": 100,
-                "pitch": 4,
+                "nesne": "tren",
                 "baslik": "Demiryolu ve Cumhuriyet",
                 "aciklama": "Erken Cumhuriyet döneminde demiryolu ağı hızla genişletildi; tren, Anadolu'yu yeni başkente bağlayan modernleşmenin simgesiydi."
               }
@@ -500,7 +483,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 1,
-                "yaw": 180,
+                "nesne": "peron",
                 "etiket": "Perona geç"
               }
             ]
@@ -511,8 +494,7 @@ window.STORYMAP = {
             "peron": true,
             "bilgiler": [
               {
-                "yaw": 0,
-                "pitch": -4,
+                "nesne": "peron",
                 "baslik": "Bekleyiş",
                 "aciklama": "Romanda trenler hep bir ayrılığı ya da gelmeyen birini çağrıştırır. Raif, Berlin'den ayrılırken Maria'nın peşinden geleceğine inanır."
               }
@@ -520,7 +502,7 @@ window.STORYMAP = {
             "gecisler": [
               {
                 "hedef": 0,
-                "yaw": 180,
+                "nesne": "gar",
                 "etiket": "Gar binasına dön"
               }
             ]
