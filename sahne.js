@@ -1278,6 +1278,7 @@ function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
   }
 }
 function doorAt(Ff, u, dw, dh, o = {}) {
+  if (o.z) Ff = Ff.clone().multiply(new T.Matrix4().makeTranslation(0, 0, o.z));
   const wood = M.wood(o.door || '#5a3a24'), trim = M.plaster(o.trim || '#eee6d6');
   bx(M.paint('#1b1612'), Ff, u, dh / 2, 0.01, dw + 0.1, dh, 0.02, 0, false);
   for (const s of [-1, 1]) {
@@ -1287,7 +1288,7 @@ function doorAt(Ff, u, dw, dh, o = {}) {
   bx(M.glass(), Ff, u, dh * 0.9, 0.03, dw, dh * 0.18, 0.03, 0, false);
   bx(trim, Ff, u, dh + 0.18, 0.1, dw + 0.6, 0.3, 0.2);
   for (const s of [-1, 1]) bx(trim, Ff, u + s * (dw / 2 + 0.14), dh / 2, 0.08, 0.22, dh, 0.16);
-  bx(M.stone(), Ff, u, 0.09, 0.45, dw + 0.8, 0.18, 0.7);
+  if (o.step !== false) bx(M.stone(), Ff, u, 0.09, 0.45, dw + 0.8, 0.18, 0.7);
   if (o.canopy) {
     bx(M.iron(), Ff, u, dh + 0.55, 0.75, dw + 1.4, 0.08, 1.5);
     for (const s of [-1, 1]) put(BOX, M.iron(), Ff, u + s * (dw / 2 + 0.5), dh + 0.25, 0.45, 0.05, 0.7, 0.05, -0.9, 0, 0);
@@ -1854,13 +1855,6 @@ function siegessaule(cx, cz) {
   collide(cx, cz, 13, 13);
 }
 // Çim ve ot öbekleri (duvar dipleri, kaldırım kenarları).
-function tufts(x0, x1, z0, z1, n) {
-  const r = G.r;
-  for (let i = 0; i < n; i++) {
-    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), m = M.foliage(['#8b965c', '#7a874f', '#98a06a'][i % 3]);
-    for (let k = 0; k < 3; k++) { const sz = 0.3 + r() * 0.25; put(PLANE, m, null, x + (r() - 0.5) * 0.15, sz * 0.4, z + (r() - 0.5) * 0.15, sz, sz * 0.8, sz, 0, (k / 3) * PI + r() * 0.4, 0, false); }
-  }
-}
 // Parkta yere düşmüş yapraklar.
 function leaves(x0, x1, z0, z1, n) {
   const r = G.r, cols = ['#b08a4a', '#9a7a3a', '#c2a060', '#8a6a3a'];
@@ -1918,7 +1912,11 @@ function asma(x, z, ry, w) {
   for (const s of [-1, 1]) bx(wood, F, s * w * 0.6, 1.5, 1.2, 0.1, 3.0, 0.1);
   for (let k = -1; k <= 1; k++) bx(wood, F, k * w * 0.4, 3.0, 0.6, 0.08, 0.08, 1.6);
   for (let k = 0; k < 6; k++) put(CROWNS[k % 3], M.leaf('#a6b47a'), F, (G.r() - 0.5) * w * 1.4, 3.1 + G.r() * 0.3, 0.2 + G.r() * 1.0, 1.0, 0.45, 0.9);
-  for (let k = 0; k < 4; k++) put(SPH, M.paint('#5a3a5a'), F, (G.r() - 0.5) * w, 2.75, 0.5 + G.r() * 0.8, 0.14, 0.26, 0.14, 0, 0, 0, false); // üzüm salkımı
+  for (let k = 0; k < 4; k++) { // üzüm salkımı: sapı ve aşağı doğru incelen küçük taneler
+    const cx = (G.r() - 0.5) * w, cz = 0.5 + G.r() * 0.8, gm = M.paint('#4a3346');
+    bx(M.wood('#5a4a30'), F, cx, 3.0, cz, 0.015, 0.12, 0.015, 0, false);
+    for (let j = 0; j < 9; j++) { const t = j / 9, rr = 0.07 * (1 - t); put(SPH, gm, F, cx + Math.cos(j * 2.4) * rr, 2.92 - t * 0.24, cz + Math.sin(j * 2.4) * rr, 0.055, 0.055, 0.055, 0, 0, 0, false); }
+  }
 }
 // Duvara yaslanmış bisiklet.
 function bisiklet(x, z, ry) {
@@ -1973,10 +1971,15 @@ function vestiyer(x, z) {
 }
 // Galeri girişinde katalog kürsüsü.
 function kursu(x, z, ry) {
-  const F = frameAt(x, 0, z, ry), w = M.wood('#5a3a24');
-  bx(w, F, 0, 0.5, 0, 0.5, 1.0, 0.4);
-  put(BOX, w, F, 0, 1.1, 0, 0.6, 0.04, 0.5, 0.35, 0, 0);
-  put(BOX, M.paint('#efe6d4'), F, 0, 1.13, 0, 0.42, 0.01, 0.3, 0.35, 0, 0, false);
+  const F = frameAt(x, 0, z, ry), w = M.wood('#7a5234'), dk = M.wood('#4a3020');
+  bx(dk, F, 0, 0.04, 0, 0.56, 0.08, 0.46);                                  // kaide
+  put(BASE, w, F, 0, 0.12, 0, 0.42, 0.08, 0.36);
+  cyl(w, F, 0, 0.55, 0, 0.07, 0.86);                                        // tornalı gövde
+  for (const y of [0.3, 0.8]) cyl(dk, F, 0, y, 0, 0.09, 0.05);
+  put(BOX, w, F, 0, 1.04, 0, 0.62, 0.05, 0.46, 0.3, 0, 0);                  // eğik tabla
+  put(BOX, dk, F, 0, 1.0, 0.23, 0.62, 0.06, 0.03, 0.3, 0, 0);               // defter tutucu çıta
+  for (const s of [-1, 1]) put(BOX, M.paint('#e6dcc6'), F, s * 0.14, 1.075, -0.01, 0.27, 0.015, 0.36, 0.3, 0, s * -0.06, false); // açık defter
+  put(BOX, M.paint('#3a1c18'), F, 0, 1.065, -0.01, 0.58, 0.01, 0.4, 0.3, 0, 0, false);
   collide(x, z, 0.7, 0.6, ry);
 }
 function bekciSandalye(x, z, ry) {
@@ -2062,7 +2065,6 @@ const BUILD = {
     kiosk(-24, 20, 0.6); kiosk(24, -22, -0.4);
     for (const [bx0, bz0, br] of [[-14, 12, 0], [14, 12, 0], [-14, -20, PI], [14, -20, PI]]) bench(bx0, bz0, br);
     for (const [px, pz] of [[-3.5, -40], [3.5, -40], [-20, -40.5], [20, -40.5]]) saksi(px, pz, 1.1);
-    tufts(-31, 31, 30.6, 31, 40); tufts(-31, 31, -31, -30.6, 40);
     G.anchors = { kale: V(-20, 74, 176), han: V(0, 9, -40.6), cadde: V(38, 0.2, 0) };
     G.start = [0, 22, 0];
     G.bounds = [-40, 44, -39, 44];
@@ -2078,7 +2080,7 @@ const BUILD = {
     plane(M.cobble('#e6dac6'), 5.6, 112, 1.5, 0, 4, 0.02);
     bx(M.stone('#bfb39c'), null, 0, 0.03, 4, 0.45, 0.03, 112, 0, false); // ortadaki su yolu
     plane(M.cobble('#e6dac6'), 34, 28, 1.5, 0, -52, 0.02);
-    plane(M.dirt('#cbb38c'), 4, 60, 3, 0, 84, 0.015);
+    plane(M.dirt('#cbb38c'), 4, 110, 3, 0, 110, 0.015);
     const cols = ['#f3efe6', '#efe3cb', '#ece0c8', '#f6f2ea'], shut = ['#7d8a66', '#8a6a48', '#6d8290', '#9a7a58'];
     for (const s of [-1, 1]) {
       let zz = 54, k = 0;
@@ -2100,7 +2102,6 @@ const BUILD = {
       const s = r() < 0.5 ? -1 : 1, kk = r();
       if (kk < 0.4) kup(s * 2.45, zz); else if (kk < 0.75) saksi(s * 2.45, zz, 0.8); else odun(s * 2.3, zz, PI / 2);
     }
-    for (const s of [-1, 1]) tufts(s * 2.45, s * 2.75, -34, 56, 90);
     mosque(0, -72, 0, 0.85);
     tree(-10, -46, 1.9, 'cinar');
     bench(-10, -42.5, PI);
@@ -2111,6 +2112,9 @@ const BUILD = {
     slab(M.marble('#e8e0d0'), 2.2, 0.5, 0.8, 11, 0.25, -47.1);
     cyl(M.gold(), null, 11, 1.3, -47.3, 0.04, 0.3, CYL6);
     collide(11, -47.8, 3.4, 1.8);
+    for (let zz = 66; zz < 150; zz += 7) for (const s of [-1, 1]) tree(s * (5 + r() * 2) + s * (zz > 100 ? r() * 4 : 0), zz + r() * 3, 0.9 + r() * 0.4, 'zeytin');
+    for (const s of [-1, 1]) { slab(M.moloz('#d2c6ae'), 0.7, 0.9, 52, s * 2.6, 0.45, 86, 1.6); collide(s * 2.6, 86, 0.7, 52); }
+    hill(-70, 330, 170, 60, '#9f9a7c'); hill(110, 360, 190, 75, '#a3a084');
     for (let k = 0; k < 60; k++) { const a = r() * PI * 2, R = 30 + r() * 90; const x = Math.cos(a) * R, z = Math.sin(a) * R; if (Math.abs(x) > 16) tree(x, z, 0.9 + r() * 0.5, 'zeytin'); }
     for (const [lx, lz] of [[2.55, 40], [-2.55, 27], [2.55, 12], [-2.55, -4]]) lamp(lx, lz, { h: 3.3, i: 16 }); // sokak fenerleri
     model('wooden_stool_01', -2.15, 36.4, { ry: 0.3 }); model('wicker_basket_01', -2.15, 36.4, { y: 0.44, s: 1.3, ry: 0.6 });
@@ -2126,22 +2130,21 @@ const BUILD = {
     dayEnv({ fog: 0.0032 });
     const r = G.r;
     plane(M.grass('#b8bc8c'), 900, 900, 4);
-    plane(M.gravel('#e6dcc6'), 14, 190, 3, 0, -32, 0.02);
-    for (const s of [-1, 1]) bx(M.stone('#c9bfa8'), null, s * 7.1, 0.06, -32, 0.22, 0.12, 190, 0, false);
+    plane(M.gravel('#e6dcc6'), 14, 400, 3, 0, 63, 0.02);
+    for (const s of [-1, 1]) bx(M.stone('#c9bfa8'), null, s * 7.1, 0.06, 63, 0.22, 0.12, 380, 0, false);
     const circle = new T.Mesh(new T.CircleGeometry(28, 64).rotateX(-PI / 2), M.gravel('#e6dcc6'));
     circle.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 18; });
     circle.position.set(0, 0.025, -152); circle.receiveShadow = true; G.group.add(circle);
-    for (const s of [-1, 1]) for (let zz = 56; zz > -122; zz -= 6) {
+    for (const s of [-1, 1]) for (let zz = 236; zz > -122; zz -= 6) {
       put(CROWNS[(r() * 3) | 0], M.leaf('#6f7c4c'), null, s * 8.1, 0.55, zz, 1.1, 1.2, 5.4);
       for (let k = 0; k < 6; k++) put(PLANE, M.foliage(['#8e9a64', '#7d8b58', '#9aa470'][k % 3]), null, s * 8.1 + (r() - 0.5) * 0.9, 0.45 + r() * 0.7, zz + (r() - 0.5) * 5.2, 1.5, 1.5, 1.5, r() * PI, r() * PI, r() * PI);
     }
-    for (const s of [-1, 1]) for (let zz = 52; zz > -122; zz -= 10) tree(s * 11.5, zz + r() * 2, 1.25 + r() * 0.3);
-    for (let k = 0; k < 150; k++) { const x = (r() < 0.5 ? -1 : 1) * (17 + r() * 110), z = 70 - r() * 220, ts = 1 + r() * 0.6; if (Math.hypot(x, z + 152) > 36) tree(x, z, ts); } // sütun meydanı açık kalır
-    for (let zz = 40; zz > -120; zz -= 20) { bench(-7.2, zz, PI / 2); bench(7.2, zz - 10, -PI / 2); lamp(-7.3, zz - 10); lamp(7.3, zz); }
+    for (const s of [-1, 1]) for (let zz = 232; zz > -122; zz -= 10) tree(s * 11.5, zz + r() * 2, 1.25 + r() * 0.3);
+    for (let k = 0; k < 230; k++) { const x = (r() < 0.5 ? -1 : 1) * (17 + r() * 110), z = 250 - r() * 400, ts = 1 + r() * 0.6; if (Math.hypot(x, z + 152) > 36) tree(x, z, ts); } // sütun meydanı açık kalır
+    for (let zz = 220; zz > -120; zz -= 20) { bench(-7.2, zz, PI / 2); bench(7.2, zz - 10, -PI / 2); lamp(-7.3, zz - 10); lamp(7.3, zz); }
     siegessaule(0, -152);
     for (let k = 0; k < 16; k++) { const a = (k / 16) * PI * 2; flowerBed(Math.cos(a) * 21, -152 + Math.sin(a) * 21, 1.4, 5); }
-    for (const s of [-1, 1]) tufts(s * 7.25, s * 7.6, -122, 56, 120);
-    leaves(-7, 7, -122, 56, 260);
+    leaves(-7, 7, -122, 240, 420);
     const rs = M.stone('#cbbb9b'); // Reichstag
     slab(rs, 136, 26, 78, 0, 13, -262, 4);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) slab(rs, 16, 36, 16, sx * 60, 18, -262 + sz * 31, 4);
@@ -2273,8 +2276,17 @@ const BUILD = {
     put(CYL, M.velvet('#7a2228'), null, 0, 0.9, -12.4, 0.05, 2.6, 0.05, 0, 0, PI / 2);
     collide(0, -12.4, 2.8, 0.4);
     // giriş: panolu çift kanatlı kapı
-    doorAt(WF.s, 0, 2.0, 3.0, { door: '#4a3020', trim: '#a99d84' });
+    doorAt(WF.s, 0, 2.0, 3.0, { door: '#6a4528', trim: '#a99d84', step: false });
     put(ARCH, plaster, WF.s, 0, 3.3, 0.02, 2.5, 1.4, 0.1);
+    for (const s of [-1, 1]) { // kapı yanında mum biçimli pirinç aplikler
+      const u = s * 1.75;
+      bx(M.gold(), WF.s, u, 2.45, 0.05, 0.14, 0.26, 0.04, 0, false);
+      put(CYL6, M.gold(), WF.s, u, 2.5, 0.16, 0.025, 0.22, 0.025, PI / 2, 0, 0, false);
+      cyl(M.gold(), WF.s, u, 2.6, 0.27, 0.05, 0.05);
+      put(CYL, M.paint('#efe6d4'), WF.s, u, 2.7, 0.27, 0.035, 0.16, 0.035);
+      put(SPH, M.emit('#ffcf8a', 2), WF.s, u, 2.81, 0.27, 0.04, 0.06, 0.04, 0, 0, 0, false);
+      G.lamps.push(Object.assign(V(u, 2.85, 0.5).applyMatrix4(WF.s), { i: 1.6, d: 4, c: '#ffc685' }));
+    }
     for (const s of [-1, 1]) put(SPH, M.gold(), WF.s, s * 0.16, 1.25, 0.14, 0.07, 0.07, 0.07);
     // ortada kadife kaplı sergi sedirleri
     for (const zz of [-3, 5]) {
@@ -2315,6 +2327,7 @@ const BUILD = {
       bx(dark, F, 0, 2.33, 0.08, len, 0.12, 0.16, 0, false);
       bx(dark, F, 0, 0.09, 0.07, len, 0.18, 0.14, 0, false);
       for (let u = -len / 2 + 0.75; u < len / 2 - 0.5; u += 1.25) for (const [y, ph] of [[0.65, 0.75], [1.65, 0.95]]) {
+        if (side === 's' && Math.abs(u) < 1.9) continue; // kapı boşluğu
         bx(dark, F, u, y + ph / 2, 0.075, 1.0, 0.05, 0.04, 0, false); bx(dark, F, u, y - ph / 2, 0.075, 1.0, 0.05, 0.04, 0, false);
         bx(dark, F, u - 0.48, y, 0.075, 0.05, ph, 0.04, 0, false); bx(dark, F, u + 0.48, y, 0.075, 0.05, ph, 0.04, 0, false);
       }
@@ -2398,12 +2411,10 @@ const BUILD = {
       G.lamps.push(Object.assign(V(x, H - 0.9, z), { i: 9, d: 14, c: '#ffc78a' }));
     }
     for (const s of [-1, 1]) for (const zz of [-0.5, 4.5]) { G.lamps.push(Object.assign(V(s * 10.5, 2.6, zz), { i: 3, d: 6, c: '#ffb070' })); put(HEMI, M.emit('#ffc27a', 2), null, s * 10.85, 2.6, zz, 0.4, 0.3, 0.2, 0, 0, s * PI / 2, false); }
-    // giriş: kapı ve iki yanında yaldız çerçeveli aynalar
+    // giriş: çift kanatlı kapı ve iki yanında yaldız çerçeveli tablolar
     const Sf = wallFrame('s', X0, X1, Z0, Z1);
-    bx(M.wood('#3a2416'), Sf, 0, 1.3, 0.04, 2, 2.6, 0.06, 0, false);
-    bx(brass, Sf, 0, 2.75, 0.06, 2.4, 0.12, 0.08, 0, false);
-    put(BOX, M.emit('#ffe0b0', 2.5), Sf, 0, 3.05, 0.06, 1.2, 0.22, 0.04, 0, 0, 0, false);
-    for (const u of [-6.5, 6.5]) { bx(brass, Sf, u, 3.7, 0.06, 2.0, 2.4, 0.1); put(BOX, M.mirror(), Sf, u, 3.7, 0.12, 1.75, 2.15, 0.02, 0, 0, 0, false); }
+    doorAt(Sf, 0, 2.0, 2.7, { door: '#6a4528', trim: '#8a6440', step: false, z: 0.07 });
+    frame1900(Sf, -6.5, 3.7, 1.5, 1.9, 'figur', false); frame1900(Sf, 6.5, 3.7, 1.5, 1.9, 'sehir', false); // kapının iki yanında tablolar
     G.anchors = { sahne: V(0, 2.6, -7), masalar: V(-3.7, 1.3, 2.4), kapi: V(0, 0.2, 9.1) };
     G.start = [0, 6.8, 0];
     G.shadowSpan = 16; G.shadowAt = [0, 0];
@@ -2436,6 +2447,14 @@ const BUILD = {
     }
     for (let xx = -66; xx <= 66; xx += 12) if (Math.abs(xx) > 14) tree(xx, 30, 0.9 + r() * 0.3);
     for (const xx of [-24, -12, 12, 24]) lamp(xx, 22, { h: 5 });
+    plane(M.cobble('#d4cab8'), 16, 200, 2, 0, 149, 0.016); // istasyon caddesi
+    for (const s of [-1, 1]) {
+      building({ x: s * 30, z: 66, w: 36, d: 14, h: 13, ry: PI, floors: 3, wallMat: M.stone('#d8c8a6'), trim: '#e6dcc4', roof: 'flat', bay: 2.8, winW: 1.5, canopy: true, plinth: 1, shops: true, signs: TR });
+      building({ x: s * 60, z: 62, w: 22, d: 13, h: 10, ry: PI, floors: 3, color: '#cdb994', roof: 'hip', eave: 0.9, brackets: true, bay: 3.1, chimneys: 2 });
+      for (let zz = 90; zz < 240; zz += 24) building({ x: s * 20, z: zz, w: 22, d: 13, h: 10 + r() * 3, ry: -s * PI / 2, floors: 3, color: ['#cdb994', '#d6c4a2', '#c4ae8a'][(zz / 24) % 3 | 0], roof: r() < 0.5 ? 'flat' : 'hip', eave: 0.8, bay: 3, shops: true, signs: TR });
+      for (let zz = 82; zz < 240; zz += 12) { tree(s * 10.5, zz, 0.85 + r() * 0.2); if (zz % 24 === 10) lamp(s * 8.6, zz + 6, { h: 4.8 }); }
+    }
+    hill(-140, 420, 220, 80, '#a39470');
     bavul(-3.5, 0, -5.4, 0.3, 0.75, 0.5, 0.24, '#e8d2b4'); bavul(-3.5, 0.5, -5.35, 0.1, 0.6, 0.36, 0.2, '#d8c0a0'); collide(-3.5, -5.4, 1, 0.8);
     track(78, -120, 120); track(84, -120, 120);
     for (let zz = -60; zz < 60; zz += 2.5) cyl(M.iron(), null, 70, 0.7, zz, 0.03, 1.4, CYL6);
@@ -2473,10 +2492,13 @@ function ulusCadde() {
   for (const s of [-1, 1]) for (let zz = 80; zz > -150; zz -= 10) if (!(zz < -38 && zz > -58)) sapling(s * 7.6, zz + (s > 0 ? 0 : 5));
   for (let zz = 75; zz > -150; zz -= 22) { lamp(-6.4, zz, { h: 4.6 }); lamp(6.4, zz - 11, { h: 4.6 }); }
   poles(-9.3, 88, -150, 28); poles(9.3, 74, -150, 28);
+  plane(M.cobble('#d8cfbf'), 60, 30, 2.2, 0, 108, 0.012); // caddenin açıldığı meydan
+  building({ x: 0, z: 132, w: 44, d: 14, h: 14, ry: PI, floors: 3, wallMat: M.stone('#d9c9a8'), trim: '#e6dcc4', pointed: true, roof: 'hip', roofH: 3.4, eave: 1.1, brackets: true, cini: true, bay: 3.4, canopy: true, plinth: 1.2, doorSign: 'ANKARA HANI' });
+  for (const s of [-1, 1]) building({ x: s * 36, z: 124, w: 24, d: 13, h: 11, ry: PI, floors: 3, color: '#cbb895', roof: 'hip', eave: 0.9, brackets: true, bay: 3.2, shops: true, signs: TR, chimneys: 2 });
+  hill(-120, 320, 180, 70, '#a39470');
   kiosk(-8.4, 12, PI / 2);
   for (let zz = 60; zz > -140; zz -= 31) { saksi(-9.6, zz, 0.9); saksi(9.6, zz - 14, 0.9); }
-  for (const s of [-1, 1]) tufts(s * 10.05, s * 10.25, -150, 92, 70);
-  hill(-120, -320, 160, 70, '#c2b083');
+  hill(-120, -320, 160, 70, '#a39470');
   for (const zz of [33, 18]) { model('wooden_crate_01', 8.9, zz, { ry: PI / 2 }); model('wooden_crate_01', 8.9, zz, { y: 0.35, ry: PI / 2 - 0.2 }); }
   model('wooden_stool_01', -8.9, 26, { ry: 0.5 }); model('wicker_basket_01', -8.9, 26, { y: 0.44, s: 1.3 });
   G.anchors = { fidan: V(7.6, 2.2, 30), meydan: V(0, 0.2, 58) };
@@ -2487,12 +2509,12 @@ function ulusCadde() {
 
 function zeytinlik() {
   const r = G.r;
-  plane(M.dirt('#cfb894'), 3.2, 120, 2.5, 0, -20, 0.02);
-  for (const zw of [-4, -20, -36, -52]) for (const s of [-1, 1]) { // kuru taş seki duvarları
+  plane(M.dirt('#cfb894'), 3.2, 190, 2.5, 0, 15, 0.02);
+  for (const zw of [44, 28, -4, -20, -36, -52]) for (const s of [-1, 1]) { // kuru taş seki duvarları
     slab(M.moloz('#d2c6ae'), 38, 0.85, 0.9, s * 21.6, 0.42, zw, 1.6);
     collide(s * 21.6, zw, 38, 0.9);
   }
-  for (let row = 0; row < 5; row++) for (let k = -5; k <= 5; k++) {
+  for (let row = -3; row < 5; row++) for (let k = -5; k <= 5; k++) {
     if (k === 0) continue;
     const zz = 10 - row * 16 + (r() - 0.5) * 3, xx = k * 6.2 + (r() - 0.5) * 2;
     if (Math.abs(xx - 4.6) < 3 && Math.abs(zz + 10) < 4) continue;
@@ -2500,7 +2522,8 @@ function zeytinlik() {
   }
   tree(4.6, -10, 1.35, 'zeytin');
   building({ x: -16, z: -28, w: 5, d: 4, h: 3, floors: 1, wallMat: M.moloz('#d8ccb4'), roof: 'gable', roofH: 1.4, eave: 0.3, door: true, plinth: 0, chimneys: 0, bay: 5, winW: 0.6, shutters: '#8a6a48' });
-  for (let k = 0; k < 120; k++) { const a = r() * PI * 2, R = 45 + r() * 120; tree(Math.cos(a) * R, Math.sin(a) * R - 20, 0.9 + r() * 0.4, 'zeytin'); }
+  for (let k = 0; k < 160; k++) { const a = r() * PI * 2, R = 45 + r() * 120; tree(Math.cos(a) * R, Math.sin(a) * R - 20, 0.9 + r() * 0.4, 'zeytin'); }
+  hill(-60, 300, 170, 55, '#9f9a7c'); hill(120, 330, 180, 70, '#a3a084');
   // hasat: sepetler, kasalar ve bir tabure zeytin ağacının dibinde
   for (const [px, pz, ry] of [[2.6, 6.2, 0.3], [3.4, 7.0, 1.1], [2.3, 7.6, 2.0]]) model('wicker_basket_01', px, pz, { ry, s: 1.5 });
   model('wooden_crate_01', 4.4, 5.6, { ry: 0.4 }); model('wooden_crate_01', 4.4, 5.6, { y: 0.35, ry: 0.55 });
@@ -2547,6 +2570,7 @@ function portreOdasi() {
   hang(WF.n, 0, 2.3, 1.4, 1.85, 'portre');
   hang(WF.w, 0, 2.3, 1.5, 1.1, 'kis');
   hang(WF.e, 0, 2.3, 1.1, 1.4, 'figur');
+  hang(WF.s, -2.85, 2.3, 0.9, 0.7, 'deniz'); hang(WF.s, 2.85, 2.3, 0.7, 0.9, 'cicek'); // kapının iki yanı boş kalmasın
   const spot = new T.SpotLight('#ffe2b8', 120, 8, 0.26, 0.55, 1.6); // portreye tepeden huzme
   spot.position.set(0, H - 0.2, -2.6); spot.target.position.set(0, 2.3, -5); G.lights.push(spot, spot.target);
   cyl(M.gold(), null, 0, H - 0.12, -2.6, 0.14, 0.24);
@@ -2558,7 +2582,7 @@ function portreOdasi() {
   bx(wood, F, 0, 0.36, 0, 0.96, 0.06, 2.46);
   for (const sx of [-0.36, 0.36]) for (const sz of [-1.05, 1.05]) cyl(wood, F, sx, 0.17, sz, 0.05, 0.34);
   collide(0, 0.4, 2.6, 0.9);
-  doorAt(WF.s, 0, 1.8, 2.9, { door: '#4a3020', trim: '#a99d84' }); // salona açılan kapı
+  doorAt(WF.s, 0, 1.8, 2.9, { door: '#4a3020', trim: '#a99d84', step: false }); // salona açılan kapı
   for (const s of [-1, 1]) put(SPH, M.gold(), WF.s, s * 0.14, 1.2, 0.14, 0.07, 0.07, 0.07);
   model('GreenChair_01', -3.6, 3.9, { ry: PI * 0.75 });
   G.anchors = { portre: V(0, 2.3, -4.8), salon: V(0, 0.2, 4.0) };
