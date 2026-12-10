@@ -394,6 +394,7 @@
 
   function resetOutro() {
     outro.className = 'outro';
+    app.classList.remove('is-quiet');
     $('#outro-blocks').innerHTML = '';
     $('#outro-line').textContent = '';
     $('#outro-line').classList.remove('is-in');
@@ -429,6 +430,7 @@
       }
       box.innerHTML = '';
       outro.classList.add('is-dim');
+      app.classList.add('is-quiet');
       if (!reduceMotion) { map.flyToBounds(bounds, { padding: [60, 60], duration: 8, easeLinearity: 0.1 }); mapEl.style.transform = 'scale(1.06)'; }
       const line = $('#outro-line');
       for (const t of O.kapanis) {
@@ -455,6 +457,7 @@
 
   function closeOutro() {
     run++;
+    app.classList.remove('is-quiet');
     outro.close();
     resetOutro();
     app.classList.remove('is-outro');

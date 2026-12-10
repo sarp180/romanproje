@@ -606,6 +606,8 @@ p { text-wrap: pretty; }
   filter: sepia(0.25) saturate(0.85);
 }
 .app.is-outro .leaflet-control-zoom, .app.is-outro .archive-label { display: none; }
+.app.is-outro .leaflet-marker-pane, .app.is-outro .leaflet-overlay-pane { transition: opacity 1.2s ease; }
+.app.is-outro.is-quiet .leaflet-marker-pane, .app.is-outro.is-quiet .leaflet-overlay-pane { opacity: 0; } /* orta cümlelerde işaret ve rota gizlenir */
 
 .outro {
   position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
