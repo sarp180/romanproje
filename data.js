@@ -55,46 +55,27 @@ window.STORYMAP = {
       "Ankara'da sıradan bir memur sanılan Raif Efendi'nin defteri, okurunu Edremit Körfezi'nden enflasyon yıllarının Berlin'ine uzanan bir yolculuğa çıkarır. Bu harita, defterin sayfalarında geçen mekânları sırasıyla izler: her durakta bölümün özeti, romandan bir alıntı ve senin cevaplayacağın sorular var."
   },
 
-  /* Kapanış sekansı: son durakta "Son" düğmesiyle açılır.
-   *  anlatilar : yanlarda sırayla beliren bloklar. konum: sol-ust | sag-ust | sol-orta | sag-orta | sol-alt | sag-alt;
-   *              durak: arka plandaki kameranın süzüleceği durak numarası.
-   *  kapanis   : ekranın ortasında sırayla gelen final cümleleri.
-   *  sure      : bir bloğun ve bir cümlenin ekranda kalma süresi (ms). */
-  outroSequence: {
-    anlatilar: [
-      {
-        konum: "sol-ust", durak: 2, ust: "Yazar",
-        baslik: "Kıyıdan başlayan bir hayat",
-        metin: "Sabahattin Ali 1907'de doğdu; çocukluğunun bir bölümü Edremit Körfezi çevresinde geçti. Raif'in Havran'ı, yazarın tanıdığı bir coğrafyadır."
-      },
-      {
-        konum: "sag-orta", durak: 3, ust: "Berlin",
-        baslik: "Yabancı bir şehirde açılan pencere",
-        metin: "1928–1930 yıllarında dil eğitimi için Almanya'da bulundu. Romandaki savaş sonrası Berlin, bu yılların gözlemlerinden beslenir."
-      },
-      {
-        konum: "sol-alt", durak: 4, ust: "Roman",
-        baslik: "Gazete sayfalarından kitaba",
-        metin: "Kürk Mantolu Madonna önce bir gazetede tefrika edildi, 1943'te kitap olarak yayımlandı. Yıllar sonra en çok okunan Türk romanlarından biri oldu."
-      },
-      {
-        konum: "sag-ust", durak: 1, ust: "Mekân ve hafıza",
-        baslik: "Görünen yüz, saklı defter",
-        metin: "Ankara'daki memur hayatı Raif Efendi'nin dışarıya dönük yüzüdür. Defter, bu yüzün ardında kalan mekânları ve duyguları geri çağırır."
-      },
-      {
-        konum: "sol-orta", durak: 6, ust: "Yolculuk",
-        baslik: "Her durak bir anı",
-        metin: "Haritadaki her nokta bir anıya, her anı bir yere bağlı. Mekânı okumak, karakterin iç dünyasına açılan kapıyı bulmaktır."
-      }
+  /* Açılış sekansı: site ilk açıldığında oynar (durak bağlantısıyla gelindiğinde atlanır).
+   *  baslik  : koyu kırmızı ilk ekrandaki büyük yazı.
+   *  kayanlar: sağa ya da sola süzülerek geçen sarı metinler. yon: "saga" | "sola"
+   *  ortada  : ekranın ortasında sırayla gelen cümleler; sonuncusundan sonra ekran kararır ve 1. durak açılır.
+   *  sure    : kayan metnin ekranda kalma süresi, iki kayan metin arası ve bir orta cümlenin süresi (ms). */
+  introSequence: {
+    baslik: "Okuduğunu Yaşamaya Var Mısın?",
+    kayanlar: [
+      { yon: "saga", metin: "Ankara'da bir daire, bir masa ve kimsenin merak etmediği bir adam." },
+      { yon: "sola", metin: "Bir çekmecenin dibinde, sararmış sayfalı bir defter bekliyor." },
+      { yon: "saga", metin: "Körfezin zeytinlikleri, sabun kokan avlular, içine kapanık bir çocukluk." },
+      { yon: "sola", metin: "Enflasyon yıllarının Berlin'i: ıslak kaldırımlar, sisli ıhlamurlar." },
+      { yon: "saga", metin: "Bir sergi salonunda, kürk mantolu bir kadının portresi." },
+      { yon: "sola", metin: "Loş bir salonda bir şarkı, bir isim: Maria Puder." }
     ],
-    kapanis: [
-      "Bir insanı tanımak, taşıdığı yerleri tanımaktır.",
-      "Raif Efendi'nin sessizliği, Berlin'de kalan bir aşkın yankısıydı.",
-      "Defter kapandı; mekânlar okurun hafızasında yaşamaya devam ediyor.",
-      "Okuduğunu yaşamaya var mısın?"
+    ortada: [
+      "Bazı insanlar bütün ömürlerini tek bir mevsimde yaşar.",
+      "Bazı yerler, terk edildikten sonra da içimizde kalır.",
+      "Yolculuk Ankara'da başlıyor."
     ],
-    sure: { anlati: 6500, cumle: 4200 }
+    sure: { kayan: 7200, aralik: 3200, cumle: 4200 }
   },
 
   duraklar: [

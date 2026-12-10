@@ -335,9 +335,8 @@
     }
 
     $('#prev').disabled = n === 0;
-    $('#next').disabled = n === N && !D.outroSequence;
-    $('#next').classList.toggle('is-final', n === N && Boolean(D.outroSequence));
-    $('#next-label').textContent = n === 0 ? 'Yolculuğa başla' : n === N && D.outroSequence ? 'Son' : 'Sonraki';
+    $('#next').disabled = n === N;
+    $('#next-label').textContent = n === 0 ? 'Yolculuğa başla' : 'Sonraki';
     $('#count').textContent = n === 0 ? `${N} durak` : `${n} / ${N}`;
     if (n) { visited.add(stops[n - 1].id); store.set(visitedKey, JSON.stringify([...visited])); }
     updateTimeline();
@@ -358,132 +357,87 @@
   }
 
   $('#prev').addEventListener('click', () => go(current - 1));
-  $('#next').addEventListener('click', () => (current === N && D.outroSequence ? openOutro() : go(current + 1)));
+  $('#next').addEventListener('click', () => go(current + 1));
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-go]');
     if (t) go(+t.dataset.go);
   });
   document.addEventListener('keydown', (e) => {
-    if (viewer.open || $('#period').open || $('#outro').open) return;
+    if (viewer.open || $('#period').open || $('#intro').open) return;
     if (!$('#poster').hidden) { if (e.key === 'Escape') closePoster(); return; }
     if (e.target.closest('input, textarea, select, [contenteditable]') || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') go(current + 1);
     if (e.key === 'ArrowLeft') go(current - 1);
   });
 
-  // ---------- Kapanış sekansı ----------
-  // Harita tam ekrana açılır, kamera duraklar üzerinde süzülür; yanlarda anlatılar, ortada final cümleleri belirir.
-  const outro = $('#outro');
-  const app = $('#app');
-  const mapEl = $('#map');
-  const O = D.outroSequence;
-  const DIR = { 'sol-ust': [-1, -1], 'sag-ust': [1, -1], 'sol-orta': [-1, 0], 'sag-orta': [1, 0], 'sol-alt': [-1, 1], 'sag-alt': [1, 1] };
-  let run = 0;
-  // Atlanınca ya da kapanınca bekleyen adımlar iptal olur.
-  const wait = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === run ? res() : rej(new Error('iptal'))), ms));
 
-  function drone(i, b) {
-    const s = stops[(b.durak || 1) - 1];
-    const [dx, dy] = DIR[b.konum] || [0, 0];
-    const z = (s.zoom || 13) - (i % 2 ? 1.6 : 0.4); // sırayla yakınlaş / uzaklaş
-    if (reduceMotion) { map.setView(s.koordinat, z, { animate: false }); return; }
-    map.flyTo(s.koordinat, z, { duration: 4.6, easeLinearity: 0.12 });
-    // kamera metnin belirdiği yöne kayar: görüntü ters yöne süzülür
-    mapEl.style.transform = `translate(${-dx * 3.5}%, ${-dy * 3.5}%) scale(${i % 2 ? 1.1 : 1.18})`;
+  // ---------- Açılış sekansı ----------
+  // Koyu kırmızı ilk ekran; dokununca sarı metinler sağa sola süzülür, ortada cümleler gelir, ekran kararır ve 1. durak açılır.
+  const intro = $('#intro');
+  const I = D.introSequence;
+  let introRun = 0;
+  // Atla'ya basılınca bekleyen adımlar iptal olur.
+  const iwait = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === introRun ? res() : rej(new Error('iptal'))), ms));
+
+  function openIntro() {
+    $('#intro-book').textContent = `${D.kitap.ad} · ${D.kitap.yazar}`;
+    $('#intro-title').textContent = I.baslik || D.proje.baslik;
+    intro.showModal();
+    $('#intro-go').focus();
   }
 
-  function resetOutro() {
-    outro.className = 'outro';
-    app.classList.remove('is-quiet');
-    $('#outro-blocks').innerHTML = '';
-    $('#outro-line').textContent = '';
-    $('#outro-line').classList.remove('is-in');
-    $('#outro-end').hidden = true;
-    $('#outro-skip').hidden = false;
-  }
-
-  async function playOutro() {
-    const id = ++run;
-    resetOutro();
-    $('#outro-skip').focus();
-    outro.classList.add('is-cover');
+  async function playIntro() {
+    if (intro.classList.contains('is-playing')) return;
+    const id = ++introRun;
+    intro.classList.add('is-playing');
+    const box = $('#intro-drifts'), line = $('#intro-line'), t = I.sure || {};
+    const rows = [0.2, 0.62, 0.38, 0.8, 0.28, 0.54];
     try {
-      await wait(reduceMotion ? 50 : 750, id);
-      app.classList.add('is-outro');
-      mapEl.style.transform = 'scale(1.1)';
-      await wait(60, id);
-      outro.classList.remove('is-cover');
-      const box = $('#outro-blocks');
-      for (const [i, b] of O.anlatilar.entries()) {
-        drone(i, b);
-        box.innerHTML = `<article class="outro-block" data-pos="${esc(b.konum)}">
-          <p class="outro-kicker">${esc(b.ust || '')}${b.durak ? ` <span aria-hidden="true">·</span> ${esc(stops[b.durak - 1].yer)}` : ''}</p>
-          <h2 class="outro-title">${esc(b.baslik)}</h2>
-          <p class="outro-text">${esc(b.metin)}</p>
-        </article>`;
-        const el = box.firstElementChild;
-        await wait(40, id);
-        el.classList.add('is-in');
-        await wait(O.sure?.anlati || 6500, id);
-        el.classList.replace('is-in', 'is-out');
-        await wait(reduceMotion ? 200 : 1100, id);
+      await iwait(reduceMotion ? 100 : 1400, id); // başlık çekilir
+      for (const [i, k] of (I.kayanlar || []).entries()) {
+        const el = document.createElement('p');
+        el.className = `intro-drift is-${k.yon === 'sola' ? 'sola' : 'saga'}`;
+        el.style.top = `${rows[i % rows.length] * 100}%`;
+        el.style.animationDuration = `${t.kayan || 7200}ms`;
+        el.textContent = k.metin;
+        setTimeout(() => el.remove(), t.kayan || 7200); // hareket azaltılmışsa animasyon olayı gelmez
+        box.append(el);
+        await iwait(t.aralik || 3200, id);
       }
-      box.innerHTML = '';
-      outro.classList.add('is-dim');
-      app.classList.add('is-quiet');
-      if (!reduceMotion) { map.flyToBounds(bounds, { padding: [60, 60], duration: 8, easeLinearity: 0.1 }); mapEl.style.transform = 'scale(1.06)'; }
-      const line = $('#outro-line');
-      for (const t of O.kapanis) {
-        line.textContent = t;
+      await iwait(Math.max(0, (t.kayan || 7200) - (t.aralik || 3200)), id);
+      for (const c of I.ortada || []) {
+        line.textContent = c;
         line.classList.add('is-in');
-        await wait(O.sure?.cumle || 4200, id);
+        await iwait(t.cumle || 4200, id);
         line.classList.remove('is-in');
-        await wait(reduceMotion ? 200 : 1400, id);
+        await iwait(reduceMotion ? 200 : 1400, id);
       }
-      showEnd();
-    } catch { /* atlandı ya da kapatıldı */ }
+      await finishIntro(id, 2600);
+    } catch { /* atlandı */ }
   }
 
-  function showEnd() {
-    run++;
-    $('#outro-blocks').innerHTML = '';
-    $('#outro-line').classList.remove('is-in');
-    $('#outro-skip').hidden = true;
-    outro.classList.remove('is-cover');
-    outro.classList.add('is-dim', 'is-black');
-    $('#outro-end-title').textContent = `${D.kitap.ad} · ${D.kitap.yazar}`;
-    setTimeout(() => { $('#outro-end').hidden = false; $('#outro-home').focus(); }, reduceMotion ? 0 : 1800);
-  }
-
-  function closeOutro() {
-    run++;
-    app.classList.remove('is-quiet');
-    outro.close();
-    resetOutro();
-    app.classList.remove('is-outro');
-    mapEl.style.transform = '';
-  }
-
-  function openOutro() {
-    if (!O) return;
-    outro.showModal();
-    playOutro();
-  }
-
-  $('#outro-skip').addEventListener('click', showEnd);
-  $('#outro-replay').addEventListener('click', playOutro);
-  $('#outro-home').addEventListener('click', () => {
-    closeOutro();
-    go(0);
-    window.scrollTo(0, 0);
+  // Kararma, ardında harita ve 1. durak hazırlanır, siyah perde açılır.
+  async function finishIntro(id, dark) {
+    intro.classList.add('is-black');
+    await iwait(reduceMotion ? 50 : dark, id);
+    go(1, { initial: true });
+    intro.classList.add('is-leaving');
+    await iwait(reduceMotion ? 50 : 1400, id);
+    intro.close();
+    intro.className = 'intro';
+    $('#intro-drifts').innerHTML = '';
     $('#story').focus({ preventScroll: true });
-  });
-  // Esc: önce sona atla, sonda ise son durağa geri dön.
-  outro.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    if ($('#outro-end').hidden) showEnd();
-    else { closeOutro(); $('#next').focus(); }
-  });
+  }
+
+  function skipIntro() {
+    const id = ++introRun;
+    finishIntro(id, 900).catch(() => {});
+  }
+
+  $('#intro-go').addEventListener('click', playIntro);
+  intro.addEventListener('click', (e) => { if (!e.target.closest('.intro-skip')) playIntro(); });
+  $('#intro-skip').addEventListener('click', skipIntro);
+  intro.addEventListener('cancel', (e) => { e.preventDefault(); if (!intro.classList.contains('is-leaving')) skipIntro(); });
 
   // ---------- Sergi posteri ----------
   const poster = $('#poster');
@@ -673,6 +627,8 @@
   // ---------- Başlangıç ----------
   const params = new URLSearchParams(location.search);
   go(parseInt(params.get('durak'), 10) || 0, { initial: true });
+  // Açılış yalnızca sitenin ana adresinde oynar; QR ya da durak bağlantısıyla gelen doğrudan durağa iner.
+  if (D.introSequence && !['durak', 'poster', 'sv', 'donem'].some((k) => params.has(k))) openIntro();
   if (params.has('poster')) openPoster();
   else if (params.has('sv') && current) openViewer(current);
   else if (params.has('donem') && current && stops[current - 1].donemSahnesi) openEra(current, $('#era-open'));

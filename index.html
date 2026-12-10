@@ -70,18 +70,18 @@
     <p class="sr-only" aria-live="polite" id="announce"></p>
   </div>
 
-  <dialog class="outro" id="outro" aria-label="Kapanış">
-    <div class="outro-veil" aria-hidden="true"></div>
-    <button class="outro-skip" type="button" id="outro-skip">Geç</button>
-    <div class="outro-blocks" id="outro-blocks" aria-live="polite"></div>
-    <p class="outro-line" id="outro-line" aria-live="polite"></p>
-    <div class="outro-end" id="outro-end" hidden>
-      <p class="outro-end-kicker">Son</p>
-      <p class="outro-end-title" id="outro-end-title"></p>
-      <button class="btn outro-home" type="button" id="outro-home">Başa Dön</button>
-      <button class="outro-replay" type="button" id="outro-replay">Tekrar İzle</button>
+  <dialog class="intro" id="intro" aria-labelledby="intro-title">
+    <div class="intro-veil" aria-hidden="true"></div>
+    <button class="intro-skip" type="button" id="intro-skip">Atla</button>
+    <div class="intro-start" id="intro-start">
+      <p class="intro-book" id="intro-book"></p>
+      <h1 class="intro-title" id="intro-title"></h1>
+      <button class="intro-go" type="button" id="intro-go">Başlamak için dokun</button>
     </div>
+    <div class="intro-drifts" id="intro-drifts" aria-live="polite"></div>
+    <p class="intro-line" id="intro-line" aria-live="polite"></p>
   </dialog>
+
 
   <dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
     <header class="viewer-bar">
