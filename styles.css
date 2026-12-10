@@ -343,6 +343,12 @@ p { text-wrap: pretty; }
 .notebook-status { min-height: 1.25rem; margin: 0.5rem 0 0; font: 400 0.8125rem/1.4 var(--sans); color: var(--ink-3); }
 .notebook-status.is-error { color: var(--accent); }
 
+/* Sahne düğmeleri: durak başlığının hemen altında */
+.scene-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.625rem; margin: 0 0 1.75rem; }
+.scene-btn { justify-content: center; min-height: 3rem; padding: 0 0.875rem; background: var(--paper-raised); font-size: 0.9375rem; }
+.scene-btn-era { background: var(--ink); color: var(--paper); }
+.scene-btn-era:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+
 /* Share / QR */
 .share { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .share-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
@@ -541,6 +547,36 @@ p { text-wrap: pretty; }
 .archive-no { font: 500 0.6875rem/1.2 var(--sans); color: var(--accent); font-variant-numeric: tabular-nums; }
 .archive-place { font: 600 0.9375rem/1.2 var(--serif-display); }
 .archive-time { font: 400 0.75rem/1.3 var(--sans); color: var(--ink-3); }
+
+/* ============ Telefon: kompakt harita, geniş okuma alanı ============ */
+.map-toggle { display: none; }
+@media (max-width: 767px) {
+  .app { grid-template-rows: auto 200px 1fr auto; transition: grid-template-rows .35s var(--ease-out); }
+  .app.map-open { grid-template-rows: auto 62dvh 1fr auto; }
+  .map-toggle {
+    display: inline-flex; grid-area: map; align-self: start; justify-self: end; z-index: 3;
+    margin: 0.625rem; padding: 0 0.875rem; background: var(--paper); font-size: 0.8125rem;
+    box-shadow: 0 2px 8px rgba(28,27,24,.18);
+  }
+  .story { padding: 2rem 1.25rem 3rem; }
+  .stop-head { margin-bottom: 1.75rem; }
+  .stop-meta { font-size: 0.9375rem; line-height: 1.5; }
+  .lede { font-size: 1.125rem; line-height: 1.8; margin-bottom: 2rem; }
+  .quote { padding-left: 1.25rem; margin-bottom: 2.5rem; }
+  .quote p { font-size: 1.25rem; line-height: 1.7; }
+  .quote footer, .note { font-size: 0.875rem; line-height: 1.55; }
+  .plate figcaption { font-size: 0.9375rem; line-height: 1.6; }
+  .context-text { font-size: 1.125rem; line-height: 1.8; }
+  .q-list li { font-size: 1.0625rem; line-height: 1.7; padding: 0.875rem 0; }
+  .layers { gap: 1.25rem; }
+  .layers [role="tab"] { min-height: 3rem; font-size: 1rem; text-align: left; }
+  .text-link { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .share-actions .btn { flex: 1 1 100%; justify-content: center; }
+  .step-ticks button { height: 2.75rem; width: 2.75rem; }
+  .step-ticks { max-width: none; }
+  .step-ticks::before { left: 1.375rem; right: 1.375rem; }
+}
+[data-theme="dark"] .map-toggle { background: var(--paper); }
 
 /* ============ Desktop ============ */
 @media (min-width: 960px) {

@@ -65,6 +65,13 @@
   };
 
   const map = L.map('map', { zoomControl: false, worldCopyJump: true });
+  new ResizeObserver(() => map.invalidateSize()).observe($('#map'));
+  const mapToggle = $('#map-toggle');
+  mapToggle.addEventListener('click', () => {
+    const open = $('#app').classList.toggle('map-open');
+    mapToggle.setAttribute('aria-expanded', open);
+    mapToggle.querySelector('span').textContent = open ? 'Haritayı küçült' : 'Haritayı büyüt';
+  });
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Yakınlaş', zoomOutTitle: 'Uzaklaş' }).addTo(map);
   tiles().addTo(map);
   addRoute(map);
@@ -152,6 +159,16 @@
         </div>
       </header>
 
+      <div class="scene-actions">
+        <button class="btn scene-btn" type="button" id="sv-open" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-pano"/></svg><span>360° Sokak Görünümü</span>
+        </button>
+        ${s.donemSahnesi?.noktalar?.length ? `
+        <button class="btn scene-btn scene-btn-era" type="button" id="era-open" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-era"/></svg><span>Dönemde Gez (3B)</span>
+        </button>` : ''}
+      </div>
+
       ${hasCtx ? `
       <div class="layers" role="tablist" aria-label="Okuma katmanı">
         <button type="button" role="tab" id="tab-olay" aria-controls="panel-olay" aria-selected="${layer === 'olay'}" tabindex="${layer === 'olay' ? 0 : -1}">Olay ve Alıntı</button>
@@ -199,13 +216,6 @@
 
       <section class="share">
         <div class="share-actions">
-        <button class="btn btn-ghost" type="button" id="sv-open" aria-haspopup="dialog">
-          <svg class="icon" aria-hidden="true"><use href="#i-pano"/></svg><span>Bugünkü 360° Görünüm</span>
-        </button>
-        ${s.donemSahnesi?.noktalar?.length ? `
-        <button class="btn btn-ghost" type="button" id="era-open" aria-haspopup="dialog">
-          <svg class="icon" aria-hidden="true"><use href="#i-era"/></svg><span>Dönemde Gez (Sanal Sahne)</span>
-        </button>` : ''}
         <button class="btn btn-ghost" type="button" id="qr-toggle" aria-expanded="false" aria-controls="qr-panel">
           <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg><span>Bu durağın QR kodu</span>
         </button>
