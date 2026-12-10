@@ -1,0 +1,371 @@
+(() => {
+  'use strict';
+
+  const D = window.STORYMAP;
+  const stops = D.duraklar;
+  const N = stops.length;
+  const $ = (s, r = document) => r.querySelector(s);
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ACCENT = '#9E3B24';
+  let current = 0;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+  const baseUrl = D.siteUrl || location.href.split(/[?#]/)[0];
+  const stopUrl = (n) => `${baseUrl}?durak=${n}`;
+  // QR'lar ancak herkese açık bir adreste telefondan açılır.
+  // Google Maps URL API: koordinata en yakın panoramayı açar, yoksa haritayı gösterir.
+  const streetViewUrl = (s) => s.streetViewUrl ||
+    `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${s.koordinat[0]},${s.koordinat[1]}`;
+  const isLocalFile = !D.siteUrl && (location.protocol === 'file:' || /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname));
+
+  // ---------- Notlar (localStorage) ----------
+  const noteKey = (n) => `storymap:${D.kitap.id}:${stops[n - 1].id}`;
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
+  };
+
+  // ---------- Başlık ----------
+  document.title = `${D.kitap.ad} · ${D.proje.altBaslik}`;
+  $('#book-title').textContent = D.kitap.ad;
+  $('#book-author').textContent = D.kitap.yazar;
+
+  // ---------- Harita ----------
+  // CARTO Positron artık anahtar istiyor; anahtar yoksa OSM altlığı CSS ile Positron tonuna yaklaştırılır.
+  const tiles = () => D.cartoKey
+    ? L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(D.cartoKey)}`, {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        subdomains: 'abcd', maxZoom: 19
+      })
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19, className: 'tiles-fallback'
+      });
+  const pin = (label, cls = '') => L.divIcon({
+    className: 'pin-wrap',
+    html: `<span class="pin ${cls}">${label}</span>`,
+    iconSize: null
+  });
+  const route = stops.map((s) => s.koordinat);
+  const bounds = L.latLngBounds(route);
+
+  // Birbirine çok yakın duraklar uzak görünümde tek işaretçide toplanır (ör. "3 · 4 · 5").
+  const groups = [];
+  stops.forEach((s, i) => {
+    const g = groups.find((g) => L.latLng(g.at).distanceTo(s.koordinat) < 30000);
+    g ? g.nums.push(i + 1) : groups.push({ at: s.koordinat, nums: [i + 1] });
+  });
+  const addRoute = (m) => L.polyline(route, { color: ACCENT, weight: 1.5, opacity: 0.9, dashArray: '2 7', lineCap: 'round', interactive: false }).addTo(m);
+
+  const map = L.map('map', { zoomControl: false, worldCopyJump: true });
+  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Yakınlaş', zoomOutTitle: 'Uzaklaş' }).addTo(map);
+  tiles().addTo(map);
+  addRoute(map);
+
+  const singles = L.layerGroup(stops.map((s, i) =>
+    L.marker(s.koordinat, { icon: pin(i + 1), title: `${i + 1}. ${s.baslik}`, alt: `${i + 1}. durak`, riseOnHover: true })
+      .on('click', () => go(i + 1))
+  ));
+  const grouped = L.layerGroup(groups.map((g) =>
+    L.marker(g.at, { icon: pin(g.nums.join(' · '), g.nums.length > 1 ? 'pin-group' : ''), title: g.nums.map((n) => `${n}. ${stops[n - 1].baslik}`).join(', ') })
+      .on('click', () => go(g.nums.includes(current) ? current : g.nums[0]))
+  ));
+  const singleMarkers = singles.getLayers();
+  const syncLayers = () => {
+    const far = map.getZoom() < 9;
+    map[far ? 'addLayer' : 'removeLayer'](grouped);
+    map[far ? 'removeLayer' : 'addLayer'](singles);
+    markActive();
+  };
+  const markActive = () => {
+    singleMarkers.forEach((m, i) => {
+      m.getElement()?.querySelector('.pin').classList.toggle('is-active', i + 1 === current);
+      m.setZIndexOffset(i + 1 === current ? 1000 : 0);
+    });
+    grouped.getLayers().forEach((m, gi) => {
+      m.getElement()?.querySelector('.pin').classList.toggle('is-active', groups[gi].nums.includes(current));
+    });
+  };
+  map.on('zoomend', syncLayers);
+  map.fitBounds(bounds, { padding: [32, 32] });
+  syncLayers();
+
+  // ---------- Hikâye paneli ----------
+  const story = $('#story');
+
+
+  const coverHTML = () => `
+    <article class="cover">
+      <h1 class="cover-title">${esc(D.kitap.ad)}</h1>
+      <p class="cover-byline">${esc(D.kitap.yazar)} <span aria-hidden="true">·</span> ${esc(D.kitap.yil)}</p>
+      <p class="cover-period">${esc(D.kitap.donem)}</p>
+      <p class="lede">${esc(D.kitap.giris)}</p>
+      <h2 class="section-title">Duraklar</h2>
+      <ol class="toc">
+        ${stops.map((s, i) => `
+          <li><button type="button" data-go="${i + 1}">
+            <span class="toc-num">${i + 1}</span>
+            <span class="toc-text"><span class="toc-title">${esc(s.baslik)}</span><span class="toc-place">${esc(s.yer)}</span></span>
+          </button></li>`).join('')}
+      </ol>
+      <p class="colophon">${esc(D.proje.baslik)} ${esc(D.proje.altBaslik)}. ${esc(D.proje.kurum)}.</p>
+    </article>`;
+
+  const stopHTML = (n) => {
+    const s = stops[n - 1];
+    const g = s.gorsel || {};
+    return `
+    <article class="stop">
+      <header class="stop-head">
+        <span class="stop-num" aria-hidden="true">${n}</span>
+        <div>
+          <h1 class="stop-title"><span class="sr-only">${n}. durak: </span>${esc(s.baslik)}</h1>
+          <p class="stop-meta">${esc(s.yer)} <span aria-hidden="true">·</span> ${esc(s.zaman)}</p>
+        </div>
+      </header>
+
+      <p class="lede">${esc(s.ozet)}</p>
+
+      ${s.alinti?.metin ? `
+      <blockquote class="quote">
+        <p>${esc(s.alinti.metin)}</p>
+        <footer>${esc(D.kitap.yazar)}, <cite>${esc(D.kitap.ad)}</cite>${s.alinti.kaynak ? ` <span aria-hidden="true">·</span> ${esc(s.alinti.kaynak)}` : ''}</footer>
+      </blockquote>` : ''}
+
+      ${g.src || g.aciklama ? `
+      <figure class="plate${g.src ? ' has-img' : ''}">
+        ${g.src ? `<img src="${esc(g.src)}" alt="${esc(g.aciklama)}" loading="lazy">` : ''}
+        <figcaption><span class="plate-no">Levha ${n}${g.src ? '.' : ' · görsel eklenecek.'}</span> ${esc(g.aciklama)}</figcaption>
+      </figure>` : ''}
+
+      ${s.konumNotu ? `<p class="note">${esc(s.konumNotu)}</p>` : ''}
+
+      <section class="questions" aria-labelledby="q-title">
+        <h2 class="section-title" id="q-title">Düşün, çıkar, yaz</h2>
+        <ol class="q-list">${s.sorular.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
+        <label class="notebook-label" for="notebook">Defterin</label>
+        <textarea class="notebook" id="notebook" rows="6" placeholder="Cevaplarını buraya yaz. Bu cihazda, yalnızca senin tarayıcında saklanır." spellcheck="true"></textarea>
+        <p class="notebook-status" id="notebook-status" aria-live="polite"></p>
+      </section>
+
+      <section class="share">
+        <div class="share-actions">
+        <a class="btn btn-ghost" href="${esc(streetViewUrl(s))}" target="_blank" rel="noopener noreferrer">
+          <span>360° Sokak Görünümü</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="sr-only"> (yeni sekmede açılır)</span>
+        </a>
+        <button class="btn btn-ghost" type="button" id="qr-toggle" aria-expanded="false" aria-controls="qr-panel">
+          <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg><span>Bu durağın QR kodu</span>
+        </button>
+        </div>
+        <p class="share-note">Sokak görünümü mekânın bugünkü hâlini gösterir. Görüntü açılmazsa bu noktada çekim yoktur; açılan haritada sarı insan simgesini yakındaki mavi çizgili bir sokağa sürükle.</p>
+        <div class="qr-panel" id="qr-panel" hidden>
+          <div class="qr" id="qr"></div>
+          <div class="qr-info">
+            <p>Telefon kamerasıyla okut; doğrudan bu durak açılır.</p>
+            <p class="qr-url">${esc(stopUrl(n))}</p>
+            <button class="btn btn-ghost btn-small" type="button" id="copy-link">
+              <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Bağlantıyı kopyala</span>
+            </button>
+            ${isLocalFile ? '<p class="warn">Sayfa şu an bu bilgisayardan açılıyor; bu QR kod telefonda çalışmaz. Siteyi yayınlayıp <code>data.js</code> içindeki <code>siteUrl</code> alanını doldur.</p>' : ''}
+          </div>
+        </div>
+      </section>
+    </article>`;
+  };
+
+  const bindStop = (n) => {
+    const ta = $('#notebook');
+    const status = $('#notebook-status');
+    const key = noteKey(n);
+    ta.value = store.get(key);
+    let t;
+    ta.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const ok = store.set(key, ta.value);
+        status.textContent = ok
+          ? `Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
+          : 'Bu tarayıcı notları saklayamıyor (gizli sekme olabilir). Notunu başka bir yere kopyala.';
+        status.classList.toggle('is-error', !ok);
+      }, 400);
+    });
+
+    const toggle = $('#qr-toggle');
+    const panel = $('#qr-panel');
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', open);
+      panel.hidden = !open;
+      if (open && !panel.dataset.ready) {
+        makeQR($('#qr'), stopUrl(n), 168);
+        panel.dataset.ready = '1';
+      }
+    });
+    $('#copy-link').addEventListener('click', async (e) => {
+      const label = e.currentTarget.querySelector('span');
+      try { await navigator.clipboard.writeText(stopUrl(n)); label.textContent = 'Kopyalandı'; }
+      catch { label.textContent = 'Kopyalanamadı, adresi elle seç'; }
+      setTimeout(() => { label.textContent = 'Bağlantıyı kopyala'; }, 2200);
+    });
+  };
+
+  const makeQR = (el, text, size) => new QRCode(el, {
+    text, width: size, height: size, colorDark: '#1C1B18', colorLight: '#F7F4EF', correctLevel: QRCode.CorrectLevel.M
+  });
+
+  // ---------- Gezinme ----------
+  const ticks = $('#ticks');
+  ticks.innerHTML = stops.map((s, i) => `<li><button type="button" data-go="${i + 1}" aria-label="${i + 1}. durak: ${esc(s.baslik)}"></button></li>`).join('');
+
+  function go(n, { initial = false } = {}) {
+    n = Math.max(0, Math.min(N, n | 0));
+    const changed = n !== current || initial;
+    current = n;
+
+    story.innerHTML = n === 0 ? coverHTML() : stopHTML(n);
+    if (n > 0) bindStop(n);
+    story.scrollTop = 0;
+    if (changed && !reduceMotion && !initial) {
+      story.classList.remove('is-entering');
+      void story.offsetWidth;
+      story.classList.add('is-entering');
+    }
+
+    $('#prev').disabled = n === 0;
+    $('#next').disabled = n === N;
+    $('#next-label').textContent = n === 0 ? 'Yolculuğa başla' : 'Sonraki';
+    $('#count').textContent = n === 0 ? `${N} durak` : `${n} / ${N}`;
+    ticks.querySelectorAll('button').forEach((b, i) => {
+      b.classList.toggle('is-done', i + 1 < n);
+      b.classList.toggle('is-active', i + 1 === n);
+      b.toggleAttribute('aria-current', i + 1 === n);
+    });
+
+    const url = new URL(location.href);
+    n ? url.searchParams.set('durak', n) : url.searchParams.delete('durak');
+    history.replaceState(null, '', url);
+    $('#announce').textContent = n ? `${n}. durak, ${N} duraktan: ${stops[n - 1].baslik}, ${stops[n - 1].yer}` : 'Giriş';
+
+    const animate = !reduceMotion && !initial;
+    if (n === 0) map.flyToBounds(bounds, { padding: [32, 32], animate, duration: 1.4 });
+    else {
+      const s = stops[n - 1];
+      animate ? map.flyTo(s.koordinat, s.zoom || 14, { duration: 1.6 }) : map.setView(s.koordinat, s.zoom || 14, { animate: false });
+    }
+    markActive();
+  }
+
+  $('#prev').addEventListener('click', () => go(current - 1));
+  $('#next').addEventListener('click', () => go(current + 1));
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-go]');
+    if (t) go(+t.dataset.go);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!$('#poster').hidden) { if (e.key === 'Escape') closePoster(); return; }
+    if (e.target.closest('input, textarea, select, [contenteditable]') || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowRight') go(current + 1);
+    if (e.key === 'ArrowLeft') go(current - 1);
+  });
+
+  // ---------- Sergi posteri ----------
+  const poster = $('#poster');
+  const page = $('#poster-page');
+  const stage = $('#poster-stage');
+  const sizeStyle = document.createElement('style');
+  document.head.append(sizeStyle);
+  let posterMap;
+
+  const buildPoster = () => {
+    page.innerHTML = `
+      <header class="p-head">
+        <div class="p-head-main">
+          <h1 class="p-title">${esc(D.kitap.ad)}</h1>
+          <p class="p-byline">${esc(D.kitap.yazar)} <span aria-hidden="true">·</span> ${esc(D.kitap.yil)} <span aria-hidden="true">·</span> ${esc(D.kitap.donem)}</p>
+        </div>
+        <div class="p-head-side">
+          <p class="p-project">${esc(D.proje.baslik)}</p>
+          <p class="p-sub">${esc(D.proje.altBaslik)}</p>
+        </div>
+      </header>
+      <p class="p-lede">${esc(D.kitap.giris)}</p>
+      <div class="p-map" id="poster-map"></div>
+      <ol class="p-grid">
+        ${stops.map((s, i) => `
+          <li class="p-stop">
+            <div class="p-stop-head">
+              <span class="p-num">${i + 1}</span>
+              <div>
+                <h2 class="p-stop-title">${esc(s.baslik)}</h2>
+                <p class="p-stop-meta">${esc(s.yer)} · ${esc(s.zaman)}</p>
+              </div>
+            </div>
+            ${s.alinti?.metin ? `<p class="p-quote">${esc(s.alinti.metin)}${s.alinti.kaynak ? `<span class="p-quote-src">${esc(s.alinti.kaynak)}</span>` : ''}</p>` : ''}
+            <div class="p-qr-row">
+              <div class="p-qr" data-qr="${i + 1}"></div>
+              <p class="p-qr-cap">Okut,<br>${i + 1}. durağa git</p>
+            </div>
+          </li>`).join('')}
+      </ol>
+      <footer class="p-foot">
+        <span>${esc(D.proje.kurum)}</span>
+        <span>Harita: © OpenStreetMap katkıcıları${D.cartoKey ? ', © CARTO' : ''}</span>
+      </footer>`;
+    page.querySelectorAll('[data-qr]').forEach((el) => makeQR(el, stopUrl(+el.dataset.qr), 256));
+
+    posterMap = L.map('poster-map', {
+      zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false,
+      doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, zoomSnap: 0.25
+    });
+    tiles().addTo(posterMap);
+    addRoute(posterMap);
+    groups.forEach((g) => L.marker(g.at, { icon: pin(g.nums.join(' · '), g.nums.length > 1 ? 'pin-group' : ''), interactive: false }).addTo(posterMap));
+  };
+
+  const setSize = (size) => {
+    page.dataset.size = size;
+    sizeStyle.textContent = `@page { size: ${size} portrait; margin: 0; }`;
+    fitStage();
+    if (posterMap) { posterMap.invalidateSize(); posterMap.fitBounds(bounds, { padding: [40, 40] }); }
+  };
+
+  // Önizleme, poster sayfasını gerçek mm boyutunda kurar ve ekrana sığdırmak için ölçekler.
+  const fitStage = () => {
+    page.style.transform = '';
+    const w = page.offsetWidth, h = page.offsetHeight;
+    const scale = Math.min(1, (stage.clientWidth - 32) / w);
+    page.style.transform = `scale(${scale})`;
+    stage.style.setProperty('--stage-h', `${h * scale + 48}px`);
+  };
+
+  const openPoster = () => {
+    poster.hidden = false;
+    $('#app').inert = true;
+    document.body.classList.add('poster-open');
+    if (!posterMap) {
+      buildPoster();
+      if (isLocalFile) $('#print-poster').insertAdjacentHTML('beforebegin', '<p class="warn poster-warn">QR kodlar bu bilgisayarın adresini gösteriyor, telefonda açılmaz. Siteyi yayınlayıp <code>data.js</code> → <code>siteUrl</code> alanını doldurun.</p>');
+    }
+    setSize(poster.querySelector('input[name="size"]:checked').value);
+    $('#close-poster').focus();
+  };
+  const closePoster = () => {
+    poster.hidden = true;
+    $('#app').inert = false;
+    document.body.classList.remove('poster-open');
+    $('#open-poster').focus();
+  };
+
+  $('#open-poster').addEventListener('click', openPoster);
+  $('#close-poster').addEventListener('click', closePoster);
+  $('#print-poster').addEventListener('click', () => window.print());
+  poster.querySelectorAll('input[name="size"]').forEach((r) => r.addEventListener('change', () => setSize(r.value)));
+  addEventListener('resize', () => { if (!poster.hidden) fitStage(); });
+  // Not: Ctrl+P de posteri açar ama harita karoları yüklenmeden baskı başlayabilir; en sağlıklısı "Yazdır / PDF" butonu.
+  addEventListener('beforeprint', () => { if (poster.hidden) openPoster(); });
+
+  // ---------- Başlangıç ----------
+  const params = new URLSearchParams(location.search);
+  go(parseInt(params.get('durak'), 10) || 0, { initial: true });
+  if (params.has('poster')) openPoster();
+})();

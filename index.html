@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F7F4EF">
+  <title>Romanın Mekân Yolculuğu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,400;0,500;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <header class="masthead">
+      <button class="masthead-book" type="button" data-go="0">
+        <span class="masthead-title" id="book-title"></span>
+        <span class="masthead-author" id="book-author"></span>
+      </button>
+      <button class="btn btn-ghost" type="button" id="open-poster">
+        <svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>
+        <span class="label-long">Sergi Posteri (A3/A4)</span><span class="label-short">Poster</span>
+      </button>
+    </header>
+
+    <div class="map" id="map" role="region" aria-label="Romanın mekânları haritası"></div>
+
+    <main class="story" id="story" tabindex="-1"></main>
+
+    <nav class="stepper" aria-label="Duraklar arasında gezinme">
+      <button class="btn step-btn" type="button" id="prev">
+        <svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg><span>Önceki</span>
+      </button>
+      <div class="step-progress">
+        <ol class="step-ticks" id="ticks"></ol>
+        <span class="step-count" id="count"></span>
+      </div>
+      <button class="btn step-btn step-btn-next" type="button" id="next">
+        <span id="next-label">Sonraki</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+      </button>
+    </nav>
+    <p class="sr-only" aria-live="polite" id="announce"></p>
+  </div>
+
+  <section class="poster-view" id="poster" hidden aria-label="Sergi posteri önizlemesi">
+    <div class="poster-toolbar">
+      <button class="btn btn-ghost" type="button" id="close-poster">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span>Haritaya dön</span>
+      </button>
+      <fieldset class="seg" aria-label="Kâğıt boyutu">
+        <label><input type="radio" name="size" value="A3" checked><span>A3</span></label>
+        <label><input type="radio" name="size" value="A4"><span>A4</span></label>
+      </fieldset>
+      <button class="btn btn-primary" type="button" id="print-poster">
+        <svg class="icon" aria-hidden="true"><use href="#i-print"/></svg><span>Yazdır / PDF</span>
+      </button>
+    </div>
+    <div class="poster-stage" id="poster-stage">
+      <article class="poster-page" id="poster-page"></article>
+    </div>
+  </section>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

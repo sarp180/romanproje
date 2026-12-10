@@ -1,0 +1,197 @@
+/*
+ * ROMAN VERİSİ — Yeni bir roman için yalnızca bu dosyayı değiştirin.
+ * Harita rotası, durak sayısı, QR kodlar ve sergi posteri buradan otomatik üretilir.
+ *
+ * Alanlar:
+ *  siteUrl     : Sitenin yayınlandığı adres (ör. "https://kullanici.github.io/romanproje/").
+ *                Boş bırakılırsa QR kodlar sayfanın açıldığı adresi kullanır.
+ *  cartoKey    : CARTO Positron harita altlığı için ücretsiz anahtar (https://carto.com/basemaps/apikey).
+ *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
+ *  koordinat   : [enlem, boylam]
+ *  streetViewUrl: İsteğe bağlı 360° bağlantısı (Google Haritalar'da "Paylaş > Bağlantıyı kopyala").
+ *                Boşsa koordinattaki en yakın sokak görünümü açılır.
+ *  zoom        : Durağa geçince haritanın yakınlaşma düzeyi (5 = ülke, 15 = sokak)
+ *  konumNotu   : Romanda kesin adresi verilmeyen mekânlar için açıklama (boş bırakılabilir)
+ *  alinti.kaynak: Baskınızdaki sayfa numarasını ekleyin (ör. "s. 54, YKY 2023").
+ *  gorsel.not  : Görseli bulacak kişiye not (sitede gösterilmez).
+ *  gorsel.src  : İsteğe bağlı görsel yolu (ör. "gorseller/berlin.jpg"). Boşsa açıklama, levha olarak gösterilir.
+ *
+ * NOT: Alıntılar, ilk cümle dışında, kullanılan baskıyla karşılaştırılıp doğrulanmalıdır.
+ */
+window.STORYMAP = {
+  siteUrl: "",
+  cartoKey: "",
+
+  proje: {
+    baslik: "Okuduğunu Yaşamaya Var Mısın?",
+    altBaslik: "Dijital StoryMap ile Romanın Mekân Yolculuğu",
+    kurum: "TÜBİTAK Öğrenci Araştırma Projesi"
+  },
+
+  kitap: {
+    id: "kurk-mantolu-madonna",
+    ad: "Kürk Mantolu Madonna",
+    yazar: "Sabahattin Ali",
+    yil: 1943,
+    donem: "1920'lerin Berlin'i ve 1930'ların Ankara'sı",
+    giris:
+      "Ankara'da sıradan bir memur sanılan Raif Efendi'nin defteri, okurunu Edremit Körfezi'nden enflasyon yıllarının Berlin'ine uzanan bir yolculuğa çıkarır. Bu harita, defterin sayfalarında geçen mekânları sırasıyla izler: her durakta bölümün özeti, romandan bir alıntı ve senin cevaplayacağın sorular var."
+  },
+
+  duraklar: [
+    {
+      id: "ankara-sirket",
+      baslik: "Şirket Binası ve Defterin Bulunuşu",
+      yer: "Ulus, Ankara",
+      zaman: "1930'lar",
+      koordinat: [39.9420, 32.8543],
+      zoom: 15,
+      streetViewUrl: "",
+      konumNotu: "Şirketin adresi romanda verilmez; işaret, dönemin iş merkezi Ulus'u gösterir.",
+      ozet:
+        "İşsiz geçen bir dönemin ardından anlatıcı, eski okul arkadaşı Hamdi'nin aracılığıyla Ankara'da bir şirkete girer. Aynı odayı paylaştığı Raif Efendi, kimsenin dikkatini çekmeyen, alay edilse bile sesini çıkarmayan sessiz bir Almanca mütercimidir. Raif Efendi hastalanıp işe gelemez olunca anlatıcı onu evinde ziyaret eder ve işyerindeki çekmecede saklanan bir defter eline geçer. O gece okumaya başladığında, gri bir memurun ardındaki bilinmeyen hayat açılır.",
+      alinti: {
+        metin: "Rastladığım insanlar arasında hiçbiri bende Raif Efendi kadar büyük bir tesir bırakmamıştır.",
+        kaynak: "Romanın ilk cümlesi"
+      },
+      gorsel: {
+        src: "",
+        aciklama: "1930'ların Ulus Meydanı: memurların kalabalık yürüyüşü, tramvay hattı ve yeni başkentin yükselen kâgir binaları.",
+        not: "Arşiv fotoğrafı önerisi."
+      },
+      sorular: [
+        "Anlatıcı, Raif Efendi'yi ilk tanıdığında onu nasıl değerlendiriyor? Bu ilk izlenim, defteri okuduktan sonra nasıl değişiyor?",
+        "Bir insanın hayatını bir çekmecede, bir defterin içinde saklaması onun kişiliği hakkında ne düşündürüyor?",
+        "Çevrende sessiz ve 'görünmez' sandığın biri var mı? Onu gerçekten tanımak için hangi soruyu sorardın?"
+      ]
+    },
+    {
+      id: "havran-cocukluk",
+      baslik: "Çocukluk Yılları",
+      yer: "Havran, Edremit Körfezi",
+      zaman: "1900'ler – 1920'ler",
+      koordinat: [39.5583, 27.0983],
+      zoom: 12,
+      streetViewUrl: "",
+      konumNotu: "",
+      ozet:
+        "Defterin ilk sayfaları Edremit Körfezi'ne bakan Havran'a götürür. Raif, zeytinlikleri ve sabun işi olan varlıklı bir ailenin içine kapanık oğludur; kitaplarla, hayallerle ve resim merakıyla büyür. Babası, ticaretin inceliklerini ve sabunculuğu öğrensin diye onu Almanya'ya gönderir. Taşra kasabasının ağır, değişmeyen düzeni ile içindeki taşkın düş dünyası arasındaki çatlak, Raif'in bütün hayatına yayılacak yalnızlığın ilk izidir.",
+      alinti: {
+        metin: "Hayatımı, kimseye açılmadan, kendi içimde yaşamaya o yıllarda alışmıştım.",
+        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+      },
+      gorsel: {
+        src: "",
+        aciklama: "Havran ovasında zeytinlikler ve arkada Kaz Dağları'nın silueti; kasabanın taş evleri ve eski bir sabunhane yapısı."
+      },
+      sorular: [
+        "Raif'in çocukluğundaki hangi özellikler, Berlin'de ve Ankara'da karşılaştığımız yetişkin Raif'i açıklıyor?",
+        "Babanın Raif'ten beklentisi ile Raif'in kendi istekleri arasındaki çatışmayı romandan bir örnekle göster.",
+        "Taşra ile büyük şehir arasındaki karşıtlık, romanın başka hangi yerlerinde karşına çıkıyor?"
+      ]
+    },
+    {
+      id: "berlin-tiergarten",
+      baslik: "Tiergarten ve Sokaklar",
+      yer: "Berlin, Almanya",
+      zaman: "1920'lerin başı",
+      koordinat: [52.5145, 13.3501],
+      zoom: 14,
+      streetViewUrl: "",
+      konumNotu: "",
+      ozet:
+        "Birinci Dünya Savaşı'nın ardından enflasyonun kasıp kavurduğu Berlin, Raif için hem özgürlük hem de derin bir yabancılık demektir. İş öğrenme sorumluluğunu ikinci plana iterek boş saatlerini müzelerde, kitapçılarda ve şehrin parklarında geçirir. Tiergarten'in ağaçlı yolları, kimseyle konuşmadan yürüdüğü uzun saatlerin sahnesidir. Kalabalık bir şehrin ortasında, ne aradığını bilmeden bir şeyi beklemektedir.",
+      alinti: {
+        metin: "Bu koca şehrin kalabalığı içinde kendimi hiç olmadığım kadar yalnız ve hiç olmadığım kadar hür hissediyordum.",
+        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+      },
+      gorsel: {
+        src: "",
+        aciklama: "1920'lerde Tiergarten: kışın çıplak ağaçlar arasında uzanan geniş yürüyüş yolu, uzakta Zafer Sütunu.",
+        not: "Dönem kartpostalı önerisi."
+      },
+      sorular: [
+        "Berlin, Raif'e Havran'ın veremediği neyi veriyor? Bu özgürlüğün bir bedeli var mı?",
+        "Savaş sonrası Almanya'nın ekonomik bunalımı, karakterlerin hayatına romanda nasıl yansıyor?",
+        "Yalnızlık ile özgürlük aynı anda yaşanabilir mi? Raif'in deneyiminden yola çıkarak tartış."
+      ]
+    },
+    {
+      id: "berlin-galeri",
+      baslik: "Sanat Galerisi ve Madonna Portresi",
+      yer: "Berlin, Almanya",
+      zaman: "1920'lerin başı",
+      koordinat: [52.5040, 13.3310],
+      zoom: 14,
+      streetViewUrl: "",
+      konumNotu: "Serginin yeri romanda belirtilmez; işaret, dönemin galeri çevresini temsil eder.",
+      ozet:
+        "Yeni ressamların eserlerinin sergilendiği bir salonda Raif, kürk mantolu bir kadının otoportresi önünde donakalır. Yüzdeki ifade ona Andrea del Sarto'nun Madonna'sını hatırlatır ve tabloya içinden 'Kürk Mantolu Madonna' adını verir. Günlerce aynı salona dönüp aynı resmin karşısında saatler geçirir. Sonunda bu tuhaf ziyaretçiyi resmin sahibi fark eder: tablonun ressamı da modeli de Maria Puder'dir.",
+      alinti: {
+        metin: "Bu yüzde, bir insanın bütün yalnızlığını ve bütün inadını aynı anda görüyordum.",
+        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+      },
+      gorsel: {
+        src: "",
+        aciklama: "Andrea del Sarto, 'Harpiler Madonnası' (1517), Uffizi Galerisi. Raif'in portreyi benzettiği tablo.",
+        not: "Kamu malı reprodüksiyon kullanılabilir."
+      },
+      sorular: [
+        "Raif neden tablonun karşısına her gün yeniden dönüyor? Resimde aradığı şey nedir?",
+        "Bir sanat eserinin bir insanın hayatını değiştirmesi mümkün mü? Romandan ve kendi deneyiminden örnek ver.",
+        "'Kürk Mantolu Madonna' adı, Maria'nın kişiliğinin hangi iki yönünü bir araya getiriyor?"
+      ]
+    },
+    {
+      id: "berlin-atlantik",
+      baslik: "Atlantik Kabaresi ve Pansiyon",
+      yer: "Berlin, Almanya",
+      zaman: "1920'lerin başı",
+      koordinat: [52.5070, 13.3880],
+      zoom: 14,
+      streetViewUrl: "",
+      konumNotu: "Atlantik'in adresi romanda verilmez; işaret, dönemin eğlence hayatının merkezi Friedrichstraße çevresini gösterir.",
+      ozet:
+        "Maria'nın geceleri Atlantik adlı bir eğlence yerinde çalıştığını öğrenen Raif, onunla buluşmaya başlar. Kabarenin dumanlı ışığı ile Raif'in kaldığı pansiyonun sessiz odası arasında gidip gelen bir yakınlık kurulur. Bağımsızlığına düşkün, erkeklerin kendisini sahiplenmesine karşı çıkan Maria, Raif'ten bir sevgili değil bir dost ister. Bir kış gecesi ağır hastalanan Maria'ya Raif günlerce bakar; aralarındaki mesafe ancak o zaman kapanır.",
+      alinti: {
+        metin: "Benden hiçbir şey istemeyen bir insanın yanında ilk defa kendim olabiliyordum.",
+        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+      },
+      gorsel: {
+        src: "",
+        aciklama: "1920'ler Berlin kabaresi: loş sahne ışığı, küçük yuvarlak masalar, duman; karşısında sade bir pansiyon odasının penceresi."
+      },
+      sorular: [
+        "Maria, kadın-erkek ilişkileri hakkında nasıl düşünüyor? Bu görüşler 1920'ler için neden dikkat çekicidir?",
+        "Raif ile Maria'nın ilişkisinde kim daha güçlü, kim daha kırılgan? Görüşünü metinden kanıtla destekle.",
+        "Kabare ve pansiyon, iki karakterin iç dünyaları için birer simge olarak okunabilir mi?"
+      ]
+    },
+    {
+      id: "ankara-gar",
+      baslik: "Tren Garı ve Veda",
+      yer: "Ankara Garı",
+      zaman: "1920'ler – 1930'lar",
+      koordinat: [39.9363, 32.8436],
+      zoom: 15,
+      streetViewUrl: "",
+      konumNotu: "Gar, romandaki ayrılıkları ve dönüşleri simgeleyen temsilî bir duraktır.",
+      ozet:
+        "Babasının ölüm haberiyle Berlin'den ayrılmak zorunda kalan Raif, Maria'nın peşinden geleceği umuduyla trene biner; ancak mektuplar kesilir ve yıllarca terk edildiğini sanır. Yıllar sonra Ankara'da Berlin'den tanıdığı biriyle karşılaşınca gerçeği öğrenir: Maria onu unutmamış, bir çocuk dünyaya getirirken hayatını kaybetmiştir. Gidişlerin ve gelemeyişlerin eşiği olan gar, romanın vedalaşmalarını toplar. Anlatıcı da defterin son sayfasını kapattığında, kimseye benzemeyen bir insana veda eder.",
+      alinti: {
+        metin: "Bekledim; trenler geldi, gitti. Gelmesini beklediğim tek kişi hiçbirinden inmedi.",
+        kaynak: "Doğrulanacak: sayfa no. eklenecek"
+      },
+      gorsel: {
+        src: "",
+        aciklama: "1937'de açılan Ankara Garı'nın modernist cephesi ve peronda bekleyen yolcular.",
+        not: "Arşiv fotoğrafı önerisi."
+      },
+      sorular: [
+        "Raif'in yıllarca yanlış bir inançla yaşaması, onun Ankara'daki suskun hayatını nasıl açıklıyor?",
+        "Roman, Raif'in hikâyesini neden doğrudan değil de bir defter ve bir anlatıcı aracılığıyla aktarıyor?",
+        "Defteri okuduktan sonra anlatıcının insanlara bakışı değişiyor. Bu roman senin bakışında neyi değiştirdi?"
+      ]
+    }
+  ]
+};
