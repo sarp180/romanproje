@@ -21,7 +21,9 @@ Statik site; derleme gerekmez.
 CARTO Positron artık ücretsiz bir anahtar istiyor: https://carto.com/basemaps/apikey → anahtarı `data.js` → `cartoKey` alanına yaz. Boş bırakılırsa OpenStreetMap altlığı soluk tonda kullanılır.
 
 ## Kullanım
-- `?durak=3` → doğrudan 3. durak. `?poster` → doğrudan poster önizlemesi.
+- `?durak=3` → doğrudan 3. durak. `?durak=3&sv` → 3. durağın 360° görünümü açık gelir. `?poster` → doğrudan poster önizlemesi.
+- Üst köşedeki ay/güneş düğmesi koyu temayı açar; seçim tarayıcıda hatırlanır. Site varsayılan olarak açık temayla açılır.
+- 360° görünüm site içinde açılır; bir noktada sokak çekimi yoksa "Uydu" sekmesine geçilebilir.
 - Klavye: ← / → duraklar arasında geçiş.
 - Öğrenci notları yalnız o cihazın tarayıcısında (`localStorage`) saklanır.
 - Poster: "Sergi Posteri (A3/A4)" → boyut seç → "Yazdır / PDF" → yazdırma penceresinde "PDF olarak kaydet", kenar boşluğu "Yok".

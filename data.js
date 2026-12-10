@@ -8,8 +8,9 @@
  *  cartoKey    : CARTO Positron harita altlığı için ücretsiz anahtar (https://carto.com/basemaps/apikey).
  *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
  *  koordinat   : [enlem, boylam]
- *  streetViewUrl: İsteğe bağlı 360° bağlantısı (Google Haritalar'da "Paylaş > Bağlantıyı kopyala").
- *                Boşsa koordinattaki en yakın sokak görünümü açılır.
+ *  streetViewEmbedUrl: Site içinde açılan 360° sokak görünümünün gömme adresi.
+ *                Google Haritalar'da sokak görünümünü aç > Paylaş > "Harita yerleştirin" > src="..." içindeki adres.
+ *                Boşsa koordinata en yakın sokak görünümü kullanılır. "Uydu" sekmesi her zaman koordinattan üretilir.
  *  zoom        : Durağa geçince haritanın yakınlaşma düzeyi (5 = ülke, 15 = sokak)
  *  konumNotu   : Romanda kesin adresi verilmeyen mekânlar için açıklama (boş bırakılabilir)
  *  alinti.kaynak: Baskınızdaki sayfa numarasını ekleyin (ör. "s. 54, YKY 2023").
@@ -46,7 +47,7 @@ window.STORYMAP = {
       zaman: "1930'lar",
       koordinat: [39.9420, 32.8543],
       zoom: 15,
-      streetViewUrl: "",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.9420!2d32.8543!3f0!4f0!5f1",
       konumNotu: "Şirketin adresi romanda verilmez; işaret, dönemin iş merkezi Ulus'u gösterir.",
       ozet:
         "İşsiz geçen bir dönemin ardından anlatıcı, eski okul arkadaşı Hamdi'nin aracılığıyla Ankara'da bir şirkete girer. Aynı odayı paylaştığı Raif Efendi, kimsenin dikkatini çekmeyen, alay edilse bile sesini çıkarmayan sessiz bir Almanca mütercimidir. Raif Efendi hastalanıp işe gelemez olunca anlatıcı onu evinde ziyaret eder ve işyerindeki çekmecede saklanan bir defter eline geçer. O gece okumaya başladığında, gri bir memurun ardındaki bilinmeyen hayat açılır.",
@@ -72,7 +73,7 @@ window.STORYMAP = {
       zaman: "1900'ler – 1920'ler",
       koordinat: [39.5583, 27.0983],
       zoom: 12,
-      streetViewUrl: "",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.5583!2d27.0983!3f0!4f0!5f1",
       konumNotu: "",
       ozet:
         "Defterin ilk sayfaları Edremit Körfezi'ne bakan Havran'a götürür. Raif, zeytinlikleri ve sabun işi olan varlıklı bir ailenin içine kapanık oğludur; kitaplarla, hayallerle ve resim merakıyla büyür. Babası, ticaretin inceliklerini ve sabunculuğu öğrensin diye onu Almanya'ya gönderir. Taşra kasabasının ağır, değişmeyen düzeni ile içindeki taşkın düş dünyası arasındaki çatlak, Raif'in bütün hayatına yayılacak yalnızlığın ilk izidir.",
@@ -97,7 +98,7 @@ window.STORYMAP = {
       zaman: "1920'lerin başı",
       koordinat: [52.5145, 13.3501],
       zoom: 14,
-      streetViewUrl: "",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5145!2d13.3501!3f0!4f0!5f1",
       konumNotu: "",
       ozet:
         "Birinci Dünya Savaşı'nın ardından enflasyonun kasıp kavurduğu Berlin, Raif için hem özgürlük hem de derin bir yabancılık demektir. İş öğrenme sorumluluğunu ikinci plana iterek boş saatlerini müzelerde, kitapçılarda ve şehrin parklarında geçirir. Tiergarten'in ağaçlı yolları, kimseyle konuşmadan yürüdüğü uzun saatlerin sahnesidir. Kalabalık bir şehrin ortasında, ne aradığını bilmeden bir şeyi beklemektedir.",
@@ -123,7 +124,7 @@ window.STORYMAP = {
       zaman: "1920'lerin başı",
       koordinat: [52.5040, 13.3310],
       zoom: 14,
-      streetViewUrl: "",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5040!2d13.3310!3f0!4f0!5f1",
       konumNotu: "Serginin yeri romanda belirtilmez; işaret, dönemin galeri çevresini temsil eder.",
       ozet:
         "Yeni ressamların eserlerinin sergilendiği bir salonda Raif, kürk mantolu bir kadının otoportresi önünde donakalır. Yüzdeki ifade ona Andrea del Sarto'nun Madonna'sını hatırlatır ve tabloya içinden 'Kürk Mantolu Madonna' adını verir. Günlerce aynı salona dönüp aynı resmin karşısında saatler geçirir. Sonunda bu tuhaf ziyaretçiyi resmin sahibi fark eder: tablonun ressamı da modeli de Maria Puder'dir.",
@@ -149,7 +150,7 @@ window.STORYMAP = {
       zaman: "1920'lerin başı",
       koordinat: [52.5070, 13.3880],
       zoom: 14,
-      streetViewUrl: "",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5070!2d13.3880!3f0!4f0!5f1",
       konumNotu: "Atlantik'in adresi romanda verilmez; işaret, dönemin eğlence hayatının merkezi Friedrichstraße çevresini gösterir.",
       ozet:
         "Maria'nın geceleri Atlantik adlı bir eğlence yerinde çalıştığını öğrenen Raif, onunla buluşmaya başlar. Kabarenin dumanlı ışığı ile Raif'in kaldığı pansiyonun sessiz odası arasında gidip gelen bir yakınlık kurulur. Bağımsızlığına düşkün, erkeklerin kendisini sahiplenmesine karşı çıkan Maria, Raif'ten bir sevgili değil bir dost ister. Bir kış gecesi ağır hastalanan Maria'ya Raif günlerce bakar; aralarındaki mesafe ancak o zaman kapanır.",
@@ -174,7 +175,7 @@ window.STORYMAP = {
       zaman: "1920'ler – 1930'lar",
       koordinat: [39.9363, 32.8436],
       zoom: 15,
-      streetViewUrl: "",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.9363!2d32.8436!3f0!4f0!5f1",
       konumNotu: "Gar, romandaki ayrılıkları ve dönüşleri simgeleyen temsilî bir duraktır.",
       ozet:
         "Babasının ölüm haberiyle Berlin'den ayrılmak zorunda kalan Raif, Maria'nın peşinden geleceği umuduyla trene biner; ancak mektuplar kesilir ve yıllarca terk edildiğini sanır. Yıllar sonra Ankara'da Berlin'den tanıdığı biriyle karşılaşınca gerçeği öğrenir: Maria onu unutmamış, bir çocuk dünyaya getirirken hayatını kaybetmiştir. Gidişlerin ve gelemeyişlerin eşiği olan gar, romanın vedalaşmalarını toplar. Anlatıcı da defterin son sayfasını kapattığında, kimseye benzemeyen bir insana veda eder.",

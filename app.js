@@ -12,10 +12,12 @@
 
   const baseUrl = D.siteUrl || location.href.split(/[?#]/)[0];
   const stopUrl = (n) => `${baseUrl}?durak=${n}`;
+  // Anahtarsız Google gömme adresleri: 360° panorama ve yedek uydu görünümü.
+  const panoEmbed = (s) => s.streetViewEmbedUrl ||
+    `https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d${s.koordinat[0]}!2d${s.koordinat[1]}!3f0!4f0!5f1`;
+  const satEmbed = (s) => `https://www.google.com/maps/embed?origin=mfe&pb=!1m4!2m1!1s${s.koordinat[0]},${s.koordinat[1]}!5e1!6i17`;
+  const mapsLink = (s) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${s.koordinat[0]},${s.koordinat[1]}`;
   // QR'lar ancak herkese açık bir adreste telefondan açılır.
-  // Google Maps URL API: koordinata en yakın panoramayı açar, yoksa haritayı gösterir.
-  const streetViewUrl = (s) => s.streetViewUrl ||
-    `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${s.koordinat[0]},${s.koordinat[1]}`;
   const isLocalFile = !D.siteUrl && (location.protocol === 'file:' || /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname));
 
   // ---------- Notlar (localStorage) ----------
@@ -150,14 +152,13 @@
 
       <section class="share">
         <div class="share-actions">
-        <a class="btn btn-ghost" href="${esc(streetViewUrl(s))}" target="_blank" rel="noopener noreferrer">
-          <span>360° Sokak Görünümü</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="sr-only"> (yeni sekmede açılır)</span>
-        </a>
+        <button class="btn btn-ghost" type="button" id="sv-open" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-pano"/></svg><span>360° Sokak Görünümü</span>
+        </button>
         <button class="btn btn-ghost" type="button" id="qr-toggle" aria-expanded="false" aria-controls="qr-panel">
           <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg><span>Bu durağın QR kodu</span>
         </button>
         </div>
-        <p class="share-note">Sokak görünümü mekânın bugünkü hâlini gösterir. Görüntü açılmazsa bu noktada çekim yoktur; açılan haritada sarı insan simgesini yakındaki mavi çizgili bir sokağa sürükle.</p>
         <div class="qr-panel" id="qr-panel" hidden>
           <div class="qr" id="qr"></div>
           <div class="qr-info">
@@ -189,6 +190,8 @@
         status.classList.toggle('is-error', !ok);
       }, 400);
     });
+
+    $('#sv-open').addEventListener('click', () => openViewer(n));
 
     const toggle = $('#qr-toggle');
     const panel = $('#qr-panel');
@@ -262,6 +265,7 @@
     if (t) go(+t.dataset.go);
   });
   document.addEventListener('keydown', (e) => {
+    if (viewer.open) return;
     if (!$('#poster').hidden) { if (e.key === 'Escape') closePoster(); return; }
     if (e.target.closest('input, textarea, select, [contenteditable]') || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') go(current + 1);
@@ -364,8 +368,49 @@
   // Not: Ctrl+P de posteri açar ama harita karoları yüklenmeden baskı başlayabilir; en sağlıklısı "Yazdır / PDF" butonu.
   addEventListener('beforeprint', () => { if (poster.hidden) openPoster(); });
 
+  // ---------- 360° görüntüleyici ----------
+  const viewer = $('#viewer');
+  const frame = $('#viewer-frame');
+  let viewerStop = null;
+  const showMode = (mode) => {
+    const s = stops[viewerStop - 1];
+    frame.src = mode === 'sat' ? satEmbed(s) : panoEmbed(s);
+    frame.title = `${s.baslik}: ${mode === 'sat' ? 'uydu görünümü' : '360° sokak görünümü'}`;
+  };
+  function openViewer(n) {
+    viewerStop = n;
+    const s = stops[n - 1];
+    $('#viewer-title').textContent = s.baslik;
+    $('#viewer-sub').textContent = `${s.yer} · bugünkü görünüm`;
+    $('#viewer-external').href = mapsLink(s);
+    viewer.querySelector('input[value="pano"]').checked = true;
+    showMode('pano');
+    viewer.showModal();
+    $('#viewer-close').focus();
+  }
+  viewer.querySelectorAll('input[name="sv-mode"]').forEach((r) => r.addEventListener('change', () => showMode(r.value)));
+  $('#viewer-close').addEventListener('click', () => viewer.close());
+  viewer.addEventListener('close', () => { frame.src = 'about:blank'; $('#sv-open')?.focus(); });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+
+  // ---------- Koyu mod (varsayılan açık) ----------
+  const themeBtn = $('#theme-toggle');
+  const applyTheme = (dark) => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.setAttribute('aria-pressed', dark);
+    themeBtn.setAttribute('aria-label', dark ? 'Açık temaya geç' : 'Koyu temaya geç');
+    $('meta[name="theme-color"]').content = dark ? '#171614' : '#F7F4EF';
+  };
+  applyTheme(document.documentElement.dataset.theme === 'dark');
+  themeBtn.addEventListener('click', () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    applyTheme(dark);
+    store.set('storymap:tema', dark ? 'dark' : 'light');
+  });
+
   // ---------- Başlangıç ----------
   const params = new URLSearchParams(location.search);
   go(parseInt(params.get('durak'), 10) || 0, { initial: true });
   if (params.has('poster')) openPoster();
+  else if (params.has('sv') && current) openViewer(current);
 })();

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F7F4EF">
+  <script>try { if (localStorage.getItem('storymap:tema') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
   <title>Romanın Mekân Yolculuğu</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,6 +20,9 @@
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+    <symbol id="i-pano" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M12 8V3M9.5 5.5L12 3l2.5 2.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
   </svg>
 
@@ -28,10 +32,15 @@
         <span class="masthead-title" id="book-title"></span>
         <span class="masthead-author" id="book-author"></span>
       </button>
+      <div class="masthead-actions">
+      <button class="btn btn-ghost btn-icon" type="button" id="theme-toggle" aria-pressed="false" aria-label="Koyu temaya geç">
+        <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
       <button class="btn btn-ghost" type="button" id="open-poster">
         <svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>
         <span class="label-long">Sergi Posteri (A3/A4)</span><span class="label-short">Poster</span>
       </button>
+      </div>
     </header>
 
     <div class="map" id="map" role="region" aria-label="Romanın mekânları haritası"></div>
@@ -52,6 +61,24 @@
     </nav>
     <p class="sr-only" aria-live="polite" id="announce"></p>
   </div>
+
+  <dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
+    <header class="viewer-bar">
+      <div class="viewer-heading">
+        <h2 class="viewer-title" id="viewer-title"></h2>
+        <p class="viewer-sub" id="viewer-sub"></p>
+      </div>
+      <fieldset class="seg viewer-modes" aria-label="Görünüm">
+        <label><input type="radio" name="sv-mode" value="pano" checked><span>360°</span></label>
+        <label><input type="radio" name="sv-mode" value="sat"><span>Uydu</span></label>
+      </fieldset>
+      <button class="btn viewer-close" type="button" id="viewer-close">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span>Haritaya dön</span>
+      </button>
+    </header>
+    <iframe class="viewer-frame" id="viewer-frame" title="360° sokak görünümü" allow="fullscreen; accelerometer; gyroscope" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <p class="viewer-note">Parmağınla sürükleyerek etrafına bak, yerdeki oklara dokunarak ilerle. Görüntü siyah ya da boş kalırsa bu noktada sokak çekimi yoktur: <strong>Uydu</strong>'ya geç ya da <a id="viewer-external" href="#" target="_blank" rel="noopener noreferrer">Google Haritalar'da yakındaki bir sokağı seç</a>.</p>
+  </dialog>
 
   <section class="poster-view" id="poster" hidden aria-label="Sergi posteri önizlemesi">
     <div class="poster-toolbar">
