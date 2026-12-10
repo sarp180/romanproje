@@ -23,8 +23,9 @@
 
 /* Poster her zaman açık temada basılır. */
 .poster-page {
-  --paper: #F7F4EF; --paper-deep: #EEE8DD; --paper-raised: #FBF9F5;
-  --ink: #1C1B18; --ink-2: #47433B; --ink-3: #6B6558; --rule: #D8D0C2; --accent: #9E3B24;
+  --paper: #310D13; --paper-deep: #260D12; --paper-raised: #3A1219;
+  --ink: #F0E9DE; --ink-2: #D7C7B1; --ink-3: #B8A58F; --rule: #5A2A30; --accent: #D9BD83;
+  --gold: #D9BD83; --gold-line: #6B4A3A;
 }
 [data-theme="dark"] {
   --paper: #171614;
@@ -1103,3 +1104,39 @@ p { text-wrap: pretty; }
 .route-line { stroke: #C7707C; }
 .step-ticks button.is-active .tl-node,
 [data-theme="dark"] .step-ticks button.is-active .tl-node { background: #7A1F2D; border-color: #D9BD83; }
+
+/* Dokunma ve tıklamada beliren vurgu kutuları gizli; klavye odağı görünür kalır */
+*, .leaflet-container, .leaflet-container a { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
+.period-stage:focus:not(:focus-visible) { box-shadow: none; }
+.leaflet-marker-icon:focus { outline: none; }
+.leaflet-marker-icon:focus-visible .pin { box-shadow: 0 0 0 2px #260D12, 0 0 0 4px #D9BD83; }
+
+/* Poster: bordo ve altın; harita koyu, QR okunabilsin diye krem zeminde */
+.poster-page .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) sepia(0.35) saturate(0.7) brightness(0.78) contrast(0.95); }
+.poster-page .p-head, .poster-page .p-grid { border-color: var(--gold-line); }
+.poster-page .p-map { border-color: var(--gold-line); }
+.poster-page .p-num { color: var(--gold); font-weight: 300; }
+.p-qr { background: #F0E9DE; padding: 0.6cqi; box-sizing: content-box; }
+
+/* Dönem sahnesi: daha küçük bilgi noktaları ve kartlar */
+.spot { padding: 4px; margin: -22px 0 0 -22px; }
+.spot-mark { width: 36px; height: 36px; }
+.spot-mark .icon { width: 1rem; height: 1rem; }
+.spot-label { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+.spot-go .spot-mark { background: #7A1F2D; border-color: #D9BD83; color: #F7EEDC; outline-color: rgba(217,189,131,.5); }
+.spot:focus-visible .spot-mark { outline-color: #D9BD83; }
+.period-card { max-height: 46%; padding: 0.875rem 1rem 1rem; }
+.period-card-close { top: 0.5rem; right: 0.5rem; }
+.period-card-fig { margin: 0 3rem 0.75rem 0; max-width: 15rem; }
+.period-card-title { font-size: 1.1875rem; padding-right: 3rem; }
+.period-card-meta { font-size: 0.75rem; margin-bottom: 0.5rem; }
+.period-card-text { font-size: 0.875rem; line-height: 1.55; margin-bottom: 0.875rem; }
+.period-card-quote p { font-size: 1rem; }
+@media (min-width: 960px) {
+  .period-card { top: auto; width: 19rem; max-height: 68%; }
+}
+@media (max-width: 959px) {
+  .period-card { max-height: 40%; }
+  .period-card-fig { max-width: 9rem; }
+}

@@ -1906,7 +1906,10 @@ const BUILD = {
     const circle = new T.Mesh(new T.CircleGeometry(28, 64).rotateX(-PI / 2), M.gravel('#e6dcc6'));
     circle.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 18; });
     circle.position.set(0, 0.025, -152); circle.receiveShadow = true; G.group.add(circle);
-    for (const s of [-1, 1]) for (let zz = 56; zz > -122; zz -= 6) put(CROWNS[(r() * 3) | 0], M.leaf('#a3ae7c'), null, s * 8.1, 0.55, zz, 1.1, 1.2, 5.4);
+    for (const s of [-1, 1]) for (let zz = 56; zz > -122; zz -= 6) {
+      put(CROWNS[(r() * 3) | 0], M.leaf('#6f7c4c'), null, s * 8.1, 0.55, zz, 1.1, 1.2, 5.4);
+      for (let k = 0; k < 6; k++) put(PLANE, M.foliage(['#8e9a64', '#7d8b58', '#9aa470'][k % 3]), null, s * 8.1 + (r() - 0.5) * 0.9, 0.45 + r() * 0.7, zz + (r() - 0.5) * 5.2, 1.5, 1.5, 1.5, r() * PI, r() * PI, r() * PI);
+    }
     for (const s of [-1, 1]) for (let zz = 52; zz > -122; zz -= 10) tree(s * 11.5, zz + r() * 2, 1.25 + r() * 0.3);
     for (let k = 0; k < 150; k++) tree((r() < 0.5 ? -1 : 1) * (17 + r() * 110), 70 - r() * 220, 1 + r() * 0.6);
     for (let zz = 40; zz > -120; zz -= 20) { bench(-7.2, zz, PI / 2); bench(7.2, zz - 10, -PI / 2); lamp(-7.3, zz - 10); lamp(7.3, zz); }

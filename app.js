@@ -414,7 +414,7 @@
   };
 
   const makeQR = (el, text, size) => new QRCode(el, {
-    text, width: size, height: size, colorDark: '#1C1B18', colorLight: '#F7F4EF', correctLevel: QRCode.CorrectLevel.M
+    text, width: size, height: size, colorDark: '#260D12', colorLight: '#F0E9DE', correctLevel: QRCode.CorrectLevel.M
   });
 
   // ---------- Gezinme ----------
@@ -755,7 +755,7 @@
     btn.setAttribute('aria-busy', 'true');
     label.textContent = 'Sahne hazırlanıyor…';
     try {
-      const m = await import('./sahne.js?v=5');
+      const m = await import('./sahne.js?v=6');
       await m.openScene(stops[n - 1], { kitap: D.kitap.ad, yazar: D.kitap.yazar, onClose: () => btn.isConnected && btn.focus() });
       label.textContent = text;
     } catch (err) {
