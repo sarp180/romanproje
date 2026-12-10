@@ -70,6 +70,19 @@
     <p class="sr-only" aria-live="polite" id="announce"></p>
   </div>
 
+  <dialog class="outro" id="outro" aria-label="Kapanış">
+    <div class="outro-veil" aria-hidden="true"></div>
+    <button class="outro-skip" type="button" id="outro-skip">Geç</button>
+    <div class="outro-blocks" id="outro-blocks" aria-live="polite"></div>
+    <p class="outro-line" id="outro-line" aria-live="polite"></p>
+    <div class="outro-end" id="outro-end" hidden>
+      <p class="outro-end-kicker">Son</p>
+      <p class="outro-end-title" id="outro-end-title"></p>
+      <button class="btn outro-home" type="button" id="outro-home">Başa Dön</button>
+      <button class="outro-replay" type="button" id="outro-replay">Tekrar İzle</button>
+    </div>
+  </dialog>
+
   <dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
     <header class="viewer-bar">
       <div class="viewer-heading">
