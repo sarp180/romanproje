@@ -8,6 +8,7 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ACCENT = '#9E3B24';
   let current = 0;
+  let layer = 'olay'; // seçilen okuma katmanı duraklar arasında korunur
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   const baseUrl = D.siteUrl || location.href.split(/[?#]/)[0];
@@ -110,12 +111,14 @@
             <span class="toc-text"><span class="toc-title">${esc(s.baslik)}</span><span class="toc-place">${esc(s.yer)}</span></span>
           </button></li>`).join('')}
       </ol>
+      <p class="cover-export"><button class="text-link" type="button" data-export>Araştırma verisini indir (CSV)</button> <span>Bu cihazdaki tüm durak notları, sorularla birlikte tek dosyada.</span></p>
       <p class="colophon">${esc(D.proje.baslik)} ${esc(D.proje.altBaslik)}. ${esc(D.proje.kurum)}.</p>
     </article>`;
 
   const stopHTML = (n) => {
     const s = stops[n - 1];
     const g = s.gorsel || {};
+    const hasCtx = Boolean(s.literaryAnalysis || s.historicalContext);
     return `
     <article class="stop">
       <header class="stop-head">
@@ -126,21 +129,41 @@
         </div>
       </header>
 
-      <p class="lede">${esc(s.ozet)}</p>
+      ${hasCtx ? `
+      <div class="layers" role="tablist" aria-label="Okuma katmanı">
+        <button type="button" role="tab" id="tab-olay" aria-controls="panel-olay" aria-selected="${layer === 'olay'}" tabindex="${layer === 'olay' ? 0 : -1}">Olay ve Alıntı</button>
+        <button type="button" role="tab" id="tab-baglam" aria-controls="panel-baglam" aria-selected="${layer === 'baglam'}" tabindex="${layer === 'baglam' ? 0 : -1}">Edebî ve Tarihsel Bağlam</button>
+      </div>` : ''}
+      <div class="layer-panel" role="${hasCtx ? 'tabpanel' : 'presentation'}" id="panel-olay" aria-labelledby="tab-olay"${hasCtx && layer !== 'olay' ? ' hidden' : ''}>
+        <p class="lede">${esc(s.ozet)}</p>
 
-      ${s.alinti?.metin ? `
-      <blockquote class="quote">
-        <p>${esc(s.alinti.metin)}</p>
-        <footer>${esc(D.kitap.yazar)}, <cite>${esc(D.kitap.ad)}</cite>${s.alinti.kaynak ? ` <span aria-hidden="true">·</span> ${esc(s.alinti.kaynak)}` : ''}</footer>
-      </blockquote>` : ''}
+        ${s.alinti?.metin ? `
+        <blockquote class="quote">
+          <p>${esc(s.alinti.metin)}</p>
+          <footer>${esc(D.kitap.yazar)}, <cite>${esc(D.kitap.ad)}</cite>${s.alinti.kaynak ? ` <span aria-hidden="true">·</span> ${esc(s.alinti.kaynak)}` : ''}</footer>
+        </blockquote>` : ''}
 
-      ${g.src || g.aciklama ? `
-      <figure class="plate${g.src ? ' has-img' : ''}">
-        ${g.src ? `<img src="${esc(g.src)}" alt="${esc(g.aciklama)}" loading="lazy">` : ''}
-        <figcaption><span class="plate-no">Levha ${n}${g.src ? '.' : ' · görsel eklenecek.'}</span> ${esc(g.aciklama)}</figcaption>
-      </figure>` : ''}
+        ${g.src || g.aciklama ? `
+        <figure class="plate${g.src ? ' has-img' : ''}">
+          ${g.src ? `<img src="${esc(g.src)}" alt="${esc(g.aciklama)}" loading="lazy">` : ''}
+          <figcaption><span class="plate-no">Levha ${n}${g.src ? '.' : ' · görsel eklenecek.'}</span> ${esc(g.aciklama)}</figcaption>
+        </figure>` : ''}
 
-      ${s.konumNotu ? `<p class="note">${esc(s.konumNotu)}</p>` : ''}
+        ${s.konumNotu ? `<p class="note">${esc(s.konumNotu)}</p>` : ''}
+      </div>
+      ${hasCtx ? `
+      <div class="layer-panel" role="tabpanel" id="panel-baglam" aria-labelledby="tab-baglam"${layer !== 'baglam' ? ' hidden' : ''}>
+        ${s.literaryAnalysis ? `
+        <section class="context">
+          <h2 class="context-title">Metindeki mekân</h2>
+          <p class="context-text">${esc(s.literaryAnalysis)}</p>
+        </section>` : ''}
+        ${s.historicalContext ? `
+        <section class="context">
+          <h2 class="context-title">Gerçek mekân</h2>
+          <p class="context-text">${esc(s.historicalContext)}</p>
+        </section>` : ''}
+      </div>` : ''}
 
       <section class="questions" aria-labelledby="q-title">
         <h2 class="section-title" id="q-title">Düşün, çıkar, yaz</h2>
@@ -148,6 +171,7 @@
         <label class="notebook-label" for="notebook">Defterin</label>
         <textarea class="notebook" id="notebook" rows="6" placeholder="Cevaplarını buraya yaz. Bu cihazda, yalnızca senin tarayıcında saklanır." spellcheck="true"></textarea>
         <p class="notebook-status" id="notebook-status" aria-live="polite"></p>
+        <button class="text-link" type="button" data-export>Araştırma verisini indir (CSV)</button>
       </section>
 
       <section class="share">
@@ -183,12 +207,33 @@
     ta.addEventListener('input', () => {
       clearTimeout(t);
       t = setTimeout(() => {
-        const ok = store.set(key, ta.value);
+        const ok = store.set(key, ta.value) && store.set(`${key}:zaman`, new Date().toISOString());
         status.textContent = ok
           ? `Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
           : 'Bu tarayıcı notları saklayamıyor (gizli sekme olabilir). Notunu başka bir yere kopyala.';
         status.classList.toggle('is-error', !ok);
       }, 400);
+    });
+
+    const tabs = [...story.querySelectorAll('[role="tab"]')];
+    const selectTab = (t, focus) => {
+      layer = t.id.replace('tab-', '');
+      tabs.forEach((b) => {
+        const on = b === t;
+        b.setAttribute('aria-selected', on);
+        b.tabIndex = on ? 0 : -1;
+        $('#' + b.getAttribute('aria-controls')).hidden = !on;
+      });
+      if (focus) t.focus();
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => selectTab(t));
+      t.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectTab(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length], true);
+      });
     });
 
     $('#sv-open').addEventListener('click', () => openViewer(n));
@@ -367,6 +412,36 @@
   addEventListener('resize', () => { if (!poster.hidden) fitStage(); });
   // Not: Ctrl+P de posteri açar ama harita karoları yüklenmeden baskı başlayabilir; en sağlıklısı "Yazdır / PDF" butonu.
   addEventListener('beforeprint', () => { if (poster.hidden) openPoster(); });
+
+  // ---------- Araştırma verisi (CSV) ----------
+  // Excel'in Türkçe ayarı için ';' ayırıcı ve UTF-8 BOM; '=' vb. ile başlayan hücreler formül sayılmasın diye "'" eklenir.
+  const csvCell = (v) => {
+    let t = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  const buildCSV = () => {
+    const head = ['Kitap', 'Yazar', 'Durak No', 'Durak', 'Mekân', 'Sorular', 'Öğrenci Yanıtı / Notu', 'Son Kayıt'];
+    const rows = stops.map((s, i) => {
+      const key = noteKey(i + 1);
+      const zaman = store.get(`${key}:zaman`);
+      return [D.kitap.ad, D.kitap.yazar, i + 1, s.baslik, s.yer,
+        s.sorular.map((q, k) => `${k + 1}) ${q}`).join(' '),
+        store.get(key), zaman ? new Date(zaman).toLocaleString('tr-TR') : ''];
+    });
+    return '\uFEFF' + [head, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
+  };
+  const downloadCSV = () => {
+    const blob = new Blob([buildCSV()], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${D.kitap.id}-arastirma-verisi-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-export]')) downloadCSV(); });
 
   // ---------- 360° görüntüleyici ----------
   const viewer = $('#viewer');
