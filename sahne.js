@@ -598,7 +598,7 @@ function lights() {
 }
 function assignLamps(W, x, z) {
   W.poolAt = [x, z];
-  [...W.lamps].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+  [...W.lamps].sort((a, b) => Math.hypot(a.x - x, a.z - z) - (a.pri || 0) - Math.hypot(b.x - x, b.z - z) + (b.pri || 0)) // pri: uzakta da yanık kalması gereken lamba
     .slice(0, W.pool.length)
     .forEach((l, i) => { const pl = W.pool[i]; pl.color.set(l.c || '#ffc985'); pl.intensity = l.i ?? 30; pl.distance = l.d ?? 24; pl.position.copy(l); });
 }
@@ -1676,7 +1676,7 @@ function painting3d(F, u, v, w, h, kind, z0 = 0, panel = true) {
     for (const sx of [-0.25, 0.25]) bx(brass, F, u + sx * w, y + 0.06, z0 + 0.14, 0.025, 0.025, 0.26, 0, false);
     put(CYL, brass, F, u, y, z0 + 0.28, 0.07, w * 0.7, 0.07, 0, 0, PI / 2, false);
     bx(M.emit('#ffdcaa', 2.4), F, u, y - 0.035, z0 + 0.29, w * 0.66, 0.012, 0.03, 0, false);
-    G.lamps.push(Object.assign(V(u, y - 0.25, z0 + 0.55).applyMatrix4(F), { i: 5, d: 4.5, c: '#ffd9a6' }));
+    G.lamps.push(Object.assign(V(u, y - 0.25, z0 + 0.55).applyMatrix4(F), { i: kind === 'portre' ? 7 : G.picI || 5, d: 4.5, c: '#ffd9a6', pri: kind === 'portre' ? 99 : 0 }));
   }
   if (panel) { // duvardaki çıtalı pano
     const tr = M.plaster('#efe8d8'), pw = w + 2 * b + 1.0, ph = h + 2 * b + 1.0;
@@ -2126,8 +2126,9 @@ const BUILD = {
   // Sanat galerisi: balıksırtı parke, kartonpiyer, tavan ışıklığı, panolu duvarlar, yaldız çerçeveli tablolar.
   galeri(p) {
     if (p.yakin) return portreOdasi();
-    indoorEnv({ exposure: 1.0, fog: ['#2b2119', 0.014], envSky: ['#a8a296', '#5e4f3e', '#1c140d'], envI: 0.32 });
-    G.hemi = 0.36; G.sunI = 0.6; G.maxLamps = 14; G.pictureLights = true;
+    // Loş akşam salonu: tablolar kendi pirinç lambalarıyla, Madonna portresi tepeden dar bir ışık huzmesiyle aydınlanır.
+    indoorEnv({ exposure: 1.05, fog: ['#1a130d', 0.016], envSky: ['#7a7060', '#3f3326', '#140d08'], envI: 0.26 });
+    G.hemi = 0.17; G.sunI = 0.14; G.maxLamps = 16; G.pictureLights = true; G.picI = 3.4;
     const X0 = -8, X1 = 8, Z0 = -14, Z1 = 14, H = 6.2;
     room(X0, X1, Z0, Z1, H, { floor: M.herring('#b0815a'), floorS: 2.2, wall: M.damask('#5f6d5d'), ceil: M.plaster('#b9ae98') });
     const wood = M.wood('#3e2a1c'), trim = M.plaster('#cdbf9f');
@@ -2135,16 +2136,21 @@ const BUILD = {
     for (const sx of [-1.36, 1.36]) plane(M.gold(), 0.06, 22, 1, sx, 0, 0.014);
     for (const side of ['n', 's', 'w', 'e']) {
       const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 'n' || side === 's' ? 16 : 28;
-      bx(wood, F, 0, 0.5, 0.03, len, 1.0, 0.06, 0, false);
+      const lam = M.wood('#6e4c30');
+      bx(lam, F, 0, 0.5, 0.03, len, 1.0, 0.06, 0, false); // çerçeveli ahşap lambri
       bx(wood, F, 0, 1.03, 0.06, len, 0.08, 0.12, 0, false);
       bx(wood, F, 0, 0.08, 0.06, len, 0.16, 0.1, 0, false);
+      for (let u = -len / 2 + 0.6; u < len / 2 - 0.4; u += 1.2) {
+        for (const y of [0.24, 0.86]) bx(wood, F, u, y, 0.07, 1.0, 0.04, 0.03, 0, false);
+        for (const sx of [-0.5, 0.5]) bx(wood, F, u + sx, 0.55, 0.07, 0.04, 0.66, 0.03, 0, false);
+      }
       bx(trim, F, 0, 4.4, 0.04, len, 0.1, 0.08, 0, false); // tablo çıtası
       bx(trim, F, 0, H - 0.15, 0.16, len, 0.3, 0.32, 0, false); // kartonpiyer
       bx(trim, F, 0, H - 0.38, 0.1, len, 0.14, 0.2, 0, false);
       bx(trim, F, 0, H - 0.5, 0.06, len, 0.08, 0.12, 0, false);
       for (let u = -len / 2 + 0.15; u < len / 2; u += 0.24) bx(trim, F, u, H - 0.6, 0.06, 0.1, 0.12, 0.1, 0, false);
     }
-    bx(M.emit('#b9c0c6', 0.32), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı: bulutlu gün ışığı
+    bx(M.emit('#4a4f55', 0.16), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı: kararmış akşam göğü
     // ışıklığın iki yanında kasetli tavan
     for (const sx of [-1, 1]) {
       for (let k = 0; k <= 3; k++) bx(trim, null, sx * (3.9 + k * 1.37), H - 0.13, 0, 0.14, 0.26, 28, 0, false);
@@ -2168,16 +2174,19 @@ const BUILD = {
     for (const s of [-1, 1]) { cyl(M.gold(), null, s * 1.2, 0.5, -12.4, 0.05, 1.0, CYL6); put(SPH, M.gold(), null, s * 1.2, 1.04, -12.4, 0.12, 0.12, 0.12); bx(M.gold(), null, s * 1.2, 0.03, -12.4, 0.36, 0.05, 0.36); }
     put(CYL, M.velvet('#ffffff'), null, 0, 0.92, -12.4, 0.05, 2.4, 0.05, 0, 0, PI / 2);
     collide(0, -12.4, 2.6, 0.4);
-    const spot = new T.SpotLight('#ffe7c4', 60, 12, 0.36, 0.6, 1.4);
-    spot.position.set(0, 5.6, -9); spot.target.position.set(0, 2.5, -14); G.lights.push(spot, spot.target);
+    const spot = new T.SpotLight('#ffe2b8', 150, 10, 0.2, 0.55, 1.6); // portreye tepeden düşen dar huzme
+    spot.position.set(0, H - 0.25, -11.2); spot.target.position.set(0, 2.4, -14); G.lights.push(spot, spot.target);
+    const beam = new T.Mesh(new T.ConeGeometry(1.15, 3.9, 32, 1, true), new T.MeshBasicMaterial({ color: '#ffdcae', transparent: true, opacity: 0.05, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+    beam.position.set(0, H - 0.3 - 1.95, -12.2); beam.rotation.x = -0.45; G.group.add(beam); // tozlu havada görünen huzme
+    cyl(M.iron('#2a2622'), null, 0, H - 0.1, -11.2, 0.12, 0.2); put(CONE, M.gold(), null, 0, H - 0.32, -11.2, 0.34, 0.3, 0.34, PI, 0, 0, false);
     painting3d(N, -5, 2.4, 1.6, 1.2, 'manzara'); painting3d(N, 5, 2.4, 1.2, 1.5, 'natur');
     const Wf = wallFrame('w', X0, X1, Z0, Z1), Ef = wallFrame('e', X0, X1, Z0, Z1), Sf = wallFrame('s', X0, X1, Z0, Z1);
     [['manzara2', 1.8, 1.3], ['soyut', 1.3, 1.7], ['natur', 1.2, 1.5], ['manzara', 2.0, 1.4]].forEach(([k, w, h], i) => painting3d(Wf, -9 + i * 6, 2.5, w, h, k));
     [['soyut2', 1.4, 1.8], ['manzara', 1.8, 1.2], ['soyut', 1.2, 1.2], ['manzara2', 1.6, 1.2]].forEach(([k, w, h], i) => painting3d(Ef, -9 + i * 6, 2.5, w, h, k));
     painting3d(Sf, -5, 2.4, 1.6, 1.2, 'manzara2'); painting3d(Sf, 5, 2.4, 1.2, 1.6, 'soyut2');
-    bx(M.paint('#2a221b'), Sf, 0, 1.6, 0.02, 2.2, 3.2, 0.04, 0, false); // kapı
-    for (const s of [-1, 1]) bx(trim, Sf, s * 1.25, 1.65, 0.08, 0.3, 3.3, 0.16);
-    bx(trim, Sf, 0, 3.4, 0.1, 3, 0.35, 0.2);
+    doorAt(Sf, 0, 2.0, 3.0, { door: '#4a3020', trim: '#cdbf9f' }); // panolu çift kanatlı kapı
+    put(ARCH, trim, Sf, 0, 3.3, 0.02, 2.5, 1.4, 0.1);
+    for (const s of [-1, 1]) put(SPH, M.gold(), Sf, s * 0.16, 1.25, 0.14, 0.07, 0.07, 0.07);
     for (const zz of [-2, 5]) {
       const F = frameAt(0, 0, zz);
       bx(M.velvet('#a3453a'), F, 0, 0.47, 0, 0.8, 0.12, 2.8);
@@ -2185,7 +2194,6 @@ const BUILD = {
       for (const sx of [-0.33, 0.33]) for (const sz of [-1.3, 1.3]) bx(wood, F, sx, 0.19, sz, 0.08, 0.38, 0.08);
       collide(0, zz, 1, 3);
     }
-    for (const zz of [-8, 0, 8]) G.lamps.push(Object.assign(V(0, 5.4, zz), { i: 5, d: 14, c: '#c9d2da' }));
     kursu(-5.6, 12.2, PI);
     model('GreenChair_01', 6.9, 12.5, { ry: -PI * 0.8 });                 // bekçi sandalyesi
     for (const zz of [-12, 12]) model('Chandelier_01', 0, zz, { hang: H, s: 1.7 });
