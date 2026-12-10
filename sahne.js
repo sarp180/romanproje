@@ -278,7 +278,8 @@ async function showPoint(i, animate) {
   const key = `${S.stop.id}-${i}`;
   let W = WORLDS.get(key);
   if (!W) { W = build(p, key); WORLDS.set(key, W); }
-  await placeModels(W);
+  // Modeller en fazla kısa bir süre beklenir; yavaş bağlantıda sahne açılır, kalanlar indikçe eklenir.
+  await Promise.race([placeModels(W), new Promise((r) => setTimeout(r, 1500))]);
   if (S.world) scene.remove(S.world.group);
   scene.add(W.group);
   S.world = W;
@@ -458,7 +459,7 @@ function build(p, seed) {
 }
 
 // ---------- Hazır modeller ----------
-// Kurulum eşzamanlıdır: model() yalnızca yerleşimi kaydeder, placeModels() sahne gösterilmeden önce yükler.
+// Kurulum eşzamanlıdır: model() yalnızca yerleşimi kaydeder, placeModels() modelleri indirip dünyaya ekler.
 // y: tabanın oturacağı yükseklik; hang: modelin üstünün asılacağı tavan yüksekliği; s: ölçek.
 function model(id, x, z, o = {}) { G.models.push({ id, x, z, ...o }); }
 function loadModel(id) {
@@ -485,6 +486,7 @@ function placeModels(W) {
     const b = new T.Box3().setFromObject(obj);
     obj.position.set(m.x - (b.min.x + b.max.x) / 2, m.hang != null ? m.hang - b.max.y : (m.y ?? 0) - b.min.y, m.z - (b.min.z + b.max.z) / 2);
     W.group.add(obj);
+    if (renderer) renderer.shadowMap.needsUpdate = true;
   }));
   return W.ready;
 }
