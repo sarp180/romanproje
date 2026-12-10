@@ -135,6 +135,7 @@ window.STORYMAP = {
       { tur: "Harita verisi", metin: "© OpenStreetMap katkıcıları, ODbL lisansıyla.", url: "https://www.openstreetmap.org/copyright" },
       { tur: "Bugünkü görünüm", metin: "Google Haritalar Sokak Görünümü, gömülü görünüm olarak.", url: "" },
       { tur: "Dönem sahneleri", metin: "Proje kapsamında üretilmiş temsilî üç boyutlu canlandırmalar; arşiv fotoğrafı değildir.", url: "" },
+      { tur: "3B modeller", metin: "Sahnelerdeki mobilya ve eşya modelleri (büst, avize, konsol, bitkiler, bavul, kasalar, sepetler): Poly Haven, CC0 lisanslı.", url: "https://polyhaven.com/models" },
       { tur: "Yazılım", metin: "Leaflet (harita) ve Three.js (üç boyutlu sahne), açık kaynak kütüphaneler.", url: "" }
     ]
   },

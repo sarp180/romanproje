@@ -6,11 +6,12 @@
   <meta name="theme-color" content="#171614">
   <script>document.documentElement.dataset.theme = 'dark'; try { if (localStorage.getItem('storymap:tema') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
   <title>Romanın Mekân Yolculuğu</title>
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400;1,500&family=Manrope:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -120,7 +121,6 @@
       <canvas class="period-canvas" id="period-canvas"></canvas>
       <div class="period-spots" id="period-spots"></div>
       <div class="period-fade" id="period-fade" aria-hidden="true"></div>
-      <p class="period-hint" id="period-hint">Sürükleyerek etrafına bak · tekerlek ya da iki parmakla yakınlaş</p>
       <aside class="period-card" id="period-card" aria-labelledby="period-card-title" hidden></aside>
     </div>
     <p class="viewer-note">Tarihî arşiv verileriyle kurgulanmış sanal dönem sahnesi. Mekânlar temsilî canlandırmadır; bilgi noktalarındaki metinler tarihî kaynaklara dayanır.</p>
@@ -146,7 +146,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="data.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="data.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

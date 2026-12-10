@@ -755,7 +755,7 @@
     btn.setAttribute('aria-busy', 'true');
     label.textContent = 'Sahne hazırlanıyor…';
     try {
-      const m = await import('./sahne.js?v=6');
+      const m = await import('./sahne.js?v=8');
       await m.openScene(stops[n - 1], { kitap: D.kitap.ad, yazar: D.kitap.yazar, onClose: () => btn.isConnected && btn.focus() });
       label.textContent = text;
     } catch (err) {

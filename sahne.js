@@ -2,6 +2,8 @@
 // Sahne verisi data.js içindeki her durağın `donemSahnesi` alanından gelir;
 // her bakış noktasının `tur` alanı aşağıdaki BUILD tablosundan bir mekân kurar.
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+// GLTFLoader 'three' adını index.html'deki import map ile aynı CDN dosyasına çözer (tek Three kopyası).
+const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -16,6 +18,8 @@ const ENVS = new Map();
 let S = null; // açık sahnenin durumu
 let G = null; // kurulmakta olan dünya
 const WORLDS = new Map();
+const MODELS = new Map(); // hazır model kaynakları (assets/modeller, CC0), sahneler arasında paylaşılır
+let gltf = null;
 
 export async function openScene(stop, ctx) {
   T ??= await import(CDN);
@@ -37,7 +41,6 @@ export async function openScene(stop, ctx) {
     return b;
   }));
   if (nav) nav.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && +b.dataset.p !== S.i) showPoint(+b.dataset.p, true); };
-  $('#period-hint').hidden = false;
   $('#period').showModal();
   resize();
   await showPoint(0, false);
@@ -52,7 +55,7 @@ function setup() {
   const canvas = $('#period-canvas');
   const small = innerWidth < 760;
   renderer = new T.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
+  renderer.setPixelRatio(small ? Math.min(devicePixelRatio, 1.5) : Math.min(Math.max(devicePixelRatio, 1.25), 2)); // masaüstünde hafif süper örnekleme: kenarlar keskin
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // sahne durağan: gölgeler dünya değişince bir kez çizilir
@@ -199,7 +202,6 @@ function onDown(e) {
     S.drag = null;
   } else S.drag = { x: e.clientX, y: e.clientY };
   S.vyaw = 0;
-  $('#period-hint').hidden = true;
 }
 function onMove(e) {
   if (!S?.pointers.has(e.pointerId)) return;
@@ -226,7 +228,6 @@ function onKey(e) {
   if (LOOK_KEYS.includes(key)) {
     e.preventDefault();
     S.keys.add(key);
-    $('#period-hint').hidden = true;
   }
   if (key === '+' || key === '=') S.tf = clamp(S.tf - 6, FOV_MIN, FOV_MAX);
   if (key === '-') S.tf = clamp(S.tf + 6, FOV_MIN, FOV_MAX);
@@ -277,6 +278,7 @@ async function showPoint(i, animate) {
   const key = `${S.stop.id}-${i}`;
   let W = WORLDS.get(key);
   if (!W) { W = build(p, key); WORLDS.set(key, W); }
+  await placeModels(W);
   if (S.world) scene.remove(S.world.group);
   scene.add(W.group);
   S.world = W;
@@ -391,7 +393,6 @@ function openCard(sp, btn, auto) {
     ${quote ? `<blockquote class="period-card-quote"><p>${esc(quote)}</p><footer>— ${esc(S.ctx.yazar)}, <cite>${esc(S.ctx.kitap)}</cite>${s.alinti.kaynak ? ` · ${esc(s.alinti.kaynak)}` : ''}</footer></blockquote>` : ''}`;
   if (!g.src) snapshot(card.querySelector('canvas'), sp.at);
   card.hidden = false;
-  $('#period-hint').hidden = true;
   card.querySelector('.period-card-close').addEventListener('click', () => closeCard(true));
   S.cardFrom = btn;
   S.cardAuto = auto ? S.spots.indexOf(sp) : null;
@@ -447,13 +448,45 @@ function rng(seed) {
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
 function build(p, seed) {
-  G = { group: new T.Group(), batch: new Map(), col: [], anchors: {}, lamps: [], lights: [], r: rng(seed), night: !!p.gece, bounds: [-50, 50, -50, 50], start: [0, 0, 0], env: null };
+  G = { group: new T.Group(), batch: new Map(), col: [], anchors: {}, lamps: [], lights: [], models: [], r: rng(seed), night: !!p.gece, bounds: [-50, 50, -50, 50], start: [0, 0, 0], env: null };
   (BUILD[p.tur] || BUILD.ulus)(p);
   flush();
   lights();
   const W = G;
   G = null;
   return W;
+}
+
+// ---------- Hazır modeller ----------
+// Kurulum eşzamanlıdır: model() yalnızca yerleşimi kaydeder, placeModels() sahne gösterilmeden önce yükler.
+// y: tabanın oturacağı yükseklik; hang: modelin üstünün asılacağı tavan yüksekliği; s: ölçek.
+function model(id, x, z, o = {}) { G.models.push({ id, x, z, ...o }); }
+function loadModel(id) {
+  if (!MODELS.has(id)) MODELS.set(id, (async () => {
+    gltf ??= new (await import(GLTF_URL)).GLTFLoader();
+    const g = await gltf.loadAsync(`assets/modeller/${id}/${id}.gltf`);
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) m[k].anisotropy = maxAniso;
+    });
+    return g.scene;
+  })());
+  return MODELS.get(id);
+}
+function placeModels(W) {
+  W.ready ??= Promise.all(W.models.map(async (m) => {
+    let src;
+    try { src = await loadModel(m.id); } catch (err) { console.warn('Model yüklenemedi:', m.id, err); return; }
+    const obj = src.clone();
+    obj.scale.setScalar(m.s ?? 1);
+    obj.rotation.y = m.ry ?? 0;
+    obj.updateMatrixWorld(true);
+    const b = new T.Box3().setFromObject(obj);
+    obj.position.set(m.x - (b.min.x + b.max.x) / 2, m.hang != null ? m.hang - b.max.y : (m.y ?? 0) - b.min.y, m.z - (b.min.z + b.max.z) / 2);
+    W.group.add(obj);
+  }));
+  return W.ready;
 }
 
 // Aynı geometri ve malzemeden çok sayıda parça tek bir InstancedMesh olarak çizilir.
@@ -518,7 +551,7 @@ const frameAt = (x, y, z, ry = 0) => new T.Matrix4().compose(V(x, y, z), new T.Q
 function dayEnv(o = {}) {
   G.env = {
     sky: ['#34404f', '#b39279', '#2c2621'], sun: V(-0.74, 0.17, -0.62).normalize(), sunCol: '#ffb276',
-    fog: ['#86766a', (o.fog ?? 0.003) * 1.6], exposure: 0.92, kind: 'day', envI: 0.42, cloud: 0.78,
+    fog: ['#6e6259', (o.fog ?? 0.003) * 1.2], exposure: 0.82, kind: 'day', envI: 0.38, cloud: 0.8,
     envSky: ['#4a5462', '#9a826e', '#2e2620']
   };
   G.dusk = true;
@@ -537,8 +570,8 @@ function indoorEnv(o = {}) {
 }
 function lights() {
   const e = G.env, [sx, sz] = G.start, g = G.group;
-  const span = e.indoor ? G.shadowSpan || 20 : Math.min(G.shadowSpan || 70, 50), c = G.shadowAt || [sx, sz];
-  const hemi = e.kind === 'day' ? new T.HemisphereLight('#8e9cb3', '#3d3127', 0.62)
+  const span = e.indoor ? G.shadowSpan || 20 : Math.min(G.shadowSpan || 70, 42), c = G.shadowAt || [sx, sz];
+  const hemi = e.kind === 'day' ? new T.HemisphereLight('#7f8ca3', '#33291f', 0.5)
     : e.kind === 'night' ? new T.HemisphereLight('#2b3350', '#1a130e', 0.28)
       : new T.HemisphereLight('#f3e6d0', '#4a3828', G.hemi ?? 0.7);
   g.add(hemi);
@@ -549,8 +582,9 @@ function lights() {
   sun.castShadow = true;
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.near = 10; sc.far = 400;
-  sun.shadow.mapSize.set(innerWidth < 760 ? 1024 : 2048, innerWidth < 760 ? 1024 : 2048);
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+  const sm = innerWidth < 760 ? 2048 : 4096;
+  sun.shadow.mapSize.set(sm, sm);
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
   g.add(sun, sun.target);
   G.sunL = sun; G.span = span; G.follow = !e.indoor;
   // Sabit sayıda nokta ışık; yürüdükçe en yakın lambalara taşınır (sayı değişmez, gölgelendirici yeniden derlenmez).
@@ -1618,10 +1652,10 @@ function siegessaule(cx, cz) {
 }
 // Çim ve ot öbekleri (duvar dipleri, kaldırım kenarları).
 function tufts(x0, x1, z0, z1, n) {
-  const r = G.r, m = M.leaf(G.night ? '#8a9670' : '#a9b37c');
+  const r = G.r;
   for (let i = 0; i < n; i++) {
-    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
-    for (let k = 0; k < 6; k++) { const hh = 0.14 + r() * 0.22; put(CONE, m, null, x + (r() - 0.5) * 0.22, hh / 2, z + (r() - 0.5) * 0.22, 0.05 + r() * 0.04, hh, 0.05 + r() * 0.04, (r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7, false); }
+    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), m = M.foliage(['#8b965c', '#7a874f', '#98a06a'][i % 3]);
+    for (let k = 0; k < 3; k++) { const sz = 0.3 + r() * 0.25; put(PLANE, m, null, x + (r() - 0.5) * 0.15, sz * 0.4, z + (r() - 0.5) * 0.15, sz, sz * 0.8, sz, 0, (k / 3) * PI + r() * 0.4, 0, false); }
   }
 }
 // Parkta yere düşmüş yapraklar.
@@ -1879,7 +1913,6 @@ const BUILD = {
       if (kk < 0.4) kup(s * 2.45, zz); else if (kk < 0.75) saksi(s * 2.45, zz, 0.8); else odun(s * 2.3, zz, PI / 2);
     }
     for (const s of [-1, 1]) tufts(s * 2.45, s * 2.75, -34, 56, 90);
-    tufts(-0.3, 0.3, -34, 56, 25);
     mosque(0, -72, 0, 0.85);
     tree(-10, -46, 1.9, 'cinar');
     bench(-10, -42.5, PI);
@@ -1891,6 +1924,10 @@ const BUILD = {
     cyl(M.gold(), null, 11, 1.3, -47.3, 0.04, 0.3, CYL6);
     collide(11, -47.8, 3.4, 1.8);
     for (let k = 0; k < 60; k++) { const a = r() * PI * 2, R = 30 + r() * 90; const x = Math.cos(a) * R, z = Math.sin(a) * R; if (Math.abs(x) > 16) tree(x, z, 0.9 + r() * 0.5, 'zeytin'); }
+    for (const [lx, lz] of [[2.55, 40], [-2.55, 27], [2.55, 12], [-2.55, -4]]) lamp(lx, lz, { h: 3.3, i: 16 }); // sokak fenerleri
+    model('wooden_stool_01', -2.15, 36.4, { ry: 0.3 }); model('wicker_basket_01', -2.15, 36.4, { y: 0.44, s: 1.3, ry: 0.6 });
+    for (const [px, pz, sc] of [[2.25, 30, 1.6], [2.3, 30.5, 1.2], [2.2, 29.4, 1.4], [-2.25, 22, 1.5]]) model('planter_pot_clay', px, pz, { s: sc });
+    model('wooden_crate_01', 2.2, 18.5, { ry: PI / 2 }); model('wicker_basket_01', 2.2, 18.2, { y: 0.35, s: 1.2 });
     G.anchors = { cami: V(0, 8, -66), dag: V(-180, 120, -470), patika: V(0, 0.2, 58) };
     G.start = [0, 44, 0];
     G.bounds = [-16, 16, -60, 62];
@@ -1953,6 +1990,8 @@ const BUILD = {
     for (let zz = 170; zz > -190; zz -= 37) { bisiklet(-12.35, zz, 0.1); hydrant(7.6, zz - 18); }
     if (!G.night) for (const zz of [22, 25.5]) cafeTable(-10.6, zz);
     kiosk(9.6, 36, -PI / 2);
+    for (const zz of [8, -22]) { model('wooden_crate_01', 8.3, zz, { ry: PI / 2 }); model('wooden_crate_01', 8.3, zz, { y: 0.35, ry: PI / 2 + 0.2 }); }
+    if (!G.night) for (const zz of [20.4, 27.2]) model('potted_plant_02', -12.2, zz, { s: 1.4 });
     const lx = 9.8, lz = -10; // ilan sütunu
     cyl(M.paint('#2f3a33'), null, lx, 0.25, lz, 0.82, 0.5);
     put(CYL, M.affiche(), null, lx, 1.95, lz, 1.4, 2.9, 1.4);
@@ -2008,9 +2047,7 @@ const BUILD = {
       bx(M.wood('#2e1f15'), null, bx0, 0.06, bz, 0.7, 0.12, 0.7);
       bx(marble, null, bx0, 0.62, bz, 0.5, 1.0, 0.5);
       bx(marble, null, bx0, 1.15, bz, 0.6, 0.06, 0.6);
-      put(SPH, marble, null, bx0, 1.36, bz, 0.62, 0.34, 0.36);
-      cyl(marble, null, bx0, 1.55, bz, 0.08, 0.18);
-      put(SPH, marble, null, bx0, 1.78, bz, 0.27, 0.34, 0.3);
+      model('marble_bust_01', bx0, bz, { y: 1.18, s: 1.25, ry: bx0 < 0 ? 0.5 : -0.5 });
       collide(bx0, bz, 0.8, 0.8);
     }
     for (let k = -10; k <= 10; k++) bx(M.iron('#4a4642'), null, 0, H - 0.02, k, 7, 0.05, 0.05, 0, false);
@@ -2040,7 +2077,14 @@ const BUILD = {
       collide(0, zz, 1, 3);
     }
     for (const zz of [-8, 0, 8]) G.lamps.push(Object.assign(V(0, 5.4, zz), { i: 5, d: 14, c: '#c9d2da' }));
-    kursu(-5.6, 12.2, PI); bekciSandalye(6.9, 12.6, -PI * 0.8);
+    kursu(-5.6, 12.2, PI);
+    model('GreenChair_01', 6.9, 12.5, { ry: -PI * 0.8 });                 // bekçi sandalyesi
+    for (const zz of [-12, 12]) model('Chandelier_01', 0, zz, { hang: H, s: 1.7 });
+    model('ClassicConsole_01', -7.68, 9, { ry: PI / 2 });                  // sergi kataloğu masası
+    model('brass_vase_01', -7.7, 8.5, { y: 0.95 });
+    model('potted_plant_04', -7.7, 9.6, { y: 0.95, s: 1.3 });
+    for (const [px, pz] of [[-7.25, -13.25], [7.25, -13.25], [-7.25, 13.25]]) model('potted_plant_02', px, pz, { s: 1.5 });
+    for (const sx of [-2.4, 2.4]) model('Ottoman_01', sx, -8.6, { ry: sx < 0 ? 0.25 : -0.25 }); // portrenin karşısında oturma yeri
     G.anchors = { portre: V(0, 2.5, -13.7), tablolar: V(-7.7, 2.5, -3), 'portre-on': V(0, 0.2, -7.5) };
     G.start = [0, 10.5, 0];
     G.shadowSpan = 18; G.shadowAt = [0, 0];
@@ -2127,6 +2171,9 @@ const BUILD = {
       put(CYL6, mat('bottle' + (k % 4), () => std({ color: ['#3d5a3a', '#6b3a1e', '#2a3a4a', '#a88a4a'][k % 4], roughness: 0.12, metalness: 0.3 })), bf, u, y, -0.95, 0.1, 0.3, 0.1);
     }
     collide(9.8, 3.2, 1.6, 8);
+    for (const zz of [0.6, 5.4]) model('wine_bottles_01', 9.45, zz, { y: 1.15, ry: PI / 2 });
+    model('Lantern_01', 9.4, 3.1, { y: 1.15, s: 1.4 });
+    for (const sx of [-10.2, 10.2]) model('potted_plant_02', sx, -3.1, { s: 1.6 });
     // pirinç avizeler
     for (const [x, z] of [[-4, 1.5], [4, 1.5], [-4, 6.5], [4, 6.5]]) {
       cyl(brass, null, x, H - 0.35, z, 0.02, 0.7, CYL6);
@@ -2184,6 +2231,9 @@ const BUILD = {
     bx(M.iron(), null, 70, 1.35, 0, 0.05, 0.05, 120, 0, false);
     loco(78, -6);
     G.col.push([69.6, 70.4, -60, 60]);
+    model('vintage_suitcase', 3.4, -5.6, { ry: 0.35 });
+    model('wooden_crate_01', 5.4, -6.2, { ry: 0.1 }); model('wooden_crate_01', 5.4, -6.2, { y: 0.35, ry: -0.2 });
+    model('Lantern_01', 5.3, -6.1, { y: 0.7, s: 1.4 });
     G.anchors = { cephe: V(0, 12.4, -9), tren: V(78, 3.6, -6), peron: V(0, 0.2, -6.4) };
     G.start = [0, 26, 0];
     G.bounds = [-74, 69, -7.2, 34];
@@ -2215,6 +2265,8 @@ function ulusCadde() {
   for (let zz = 60; zz > -140; zz -= 31) { saksi(-9.6, zz, 0.9); saksi(9.6, zz - 14, 0.9); }
   for (const s of [-1, 1]) tufts(s * 10.05, s * 10.25, -150, 92, 70);
   hill(-120, -320, 160, 70, '#c2b083');
+  for (const zz of [33, 18]) { model('wooden_crate_01', 8.9, zz, { ry: PI / 2 }); model('wooden_crate_01', 8.9, zz, { y: 0.35, ry: PI / 2 - 0.2 }); }
+  model('wooden_stool_01', -8.9, 26, { ry: 0.5 }); model('wicker_basket_01', -8.9, 26, { y: 0.44, s: 1.3 });
   G.anchors = { fidan: V(7.6, 2.2, 30), meydan: V(0, 0.2, 58) };
   G.start = [0, 44, 0];
   G.bounds = [-9.6, 9.6, -150, 62];
@@ -2237,6 +2289,10 @@ function zeytinlik() {
   tree(4.6, -10, 1.35, 'zeytin');
   building({ x: -16, z: -28, w: 5, d: 4, h: 3, floors: 1, wallMat: M.moloz('#d8ccb4'), roof: 'gable', roofH: 1.4, eave: 0.3, door: true, plinth: 0, chimneys: 0, bay: 5, winW: 0.6, shutters: '#8a6a48' });
   for (let k = 0; k < 120; k++) { const a = r() * PI * 2, R = 45 + r() * 120; tree(Math.cos(a) * R, Math.sin(a) * R - 20, 0.9 + r() * 0.4, 'zeytin'); }
+  // hasat: sepetler, kasalar ve bir tabure zeytin ağacının dibinde
+  for (const [px, pz, ry] of [[2.6, 6.2, 0.3], [3.4, 7.0, 1.1], [2.3, 7.6, 2.0]]) model('wicker_basket_01', px, pz, { ry, s: 1.5 });
+  model('wooden_crate_01', 4.4, 5.6, { ry: 0.4 }); model('wooden_crate_01', 4.4, 5.6, { y: 0.35, ry: 0.55 });
+  model('wooden_stool_01', 3.0, 8.6, { ry: 0.8 });
   G.anchors = { zeytin: V(4.6, 2.4, -10), patika: V(0, 0.2, 26) };
   G.start = [0, 14, 0];
   G.bounds = [-40, 40, -70, 30];
@@ -2245,10 +2301,10 @@ function zeytinlik() {
 
 // Galerinin arka odası: tek portreye ayrılmış, ipek duvar kaplamalı küçük salon.
 function portreOdasi() {
-  indoorEnv({ exposure: 1.1, envSky: ['#d8c8a8', '#8a6a48', '#3a2818'], envI: 0.35 });
-  G.hemi = 0.4; G.sunI = 0.5;
+  indoorEnv({ exposure: 0.95, fog: ['#22190f', 0.02], envSky: ['#8a7c66', '#4a3a2a', '#1a120a'], envI: 0.3 });
+  G.hemi = 0.22; G.sunI = 0.35; G.pictureLights = true; G.maxLamps = 6;
   const X0 = -4.5, X1 = 4.5, Z0 = -5, Z1 = 5, H = 5;
-  room(X0, X1, Z0, Z1, H, { floor: M.herring('#dcbc92'), floorS: 2.2, wall: M.damask('#a7bca8'), ceil: M.plaster('#ece4d2') });
+  room(X0, X1, Z0, Z1, H, { floor: M.herring('#a07550'), floorS: 2.2, wall: M.damask('#56634f'), ceil: M.plaster('#a89c86') });
   const wood = M.wood('#6a4a30'), trim = M.plaster('#efe8d8');
   for (const side of ['n', 's', 'w', 'e']) {
     const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 'n' || side === 's' ? 9 : 10;
@@ -2288,6 +2344,10 @@ function portreOdasi() {
   bx(M.paint('#2a221b'), Sf, 0, 1.5, 0.02, 1.8, 3.0, 0.04, 0, false);
   for (const s of [-1, 1]) bx(trim, Sf, s * 1.05, 1.55, 0.08, 0.28, 3.1, 0.16);
   bx(trim, Sf, 0, 3.2, 0.1, 2.6, 0.3, 0.2);
+  for (const sx of [-3.9, 3.9]) model('potted_plant_02', sx, -4.45, { s: 1.4 });
+  model('ClassicConsole_01', 4.18, 0, { ry: -PI / 2 });
+  model('brass_vase_01', 4.2, -0.45, { y: 0.95 });
+  model('GreenChair_01', -3.6, 3.9, { ry: PI * 0.75 });
   G.anchors = { portre: V(0, 2.55, -4.8), salon: V(0, 0.2, 4.0) };
   G.start = [1.2, 3.4, 0.2];
   G.shadowSpan = 8; G.shadowAt = [0, 0];
@@ -2343,6 +2403,16 @@ function peron() {
   loco(8.6, -46, -1.0);
   for (let k = 0; k < 3; k++) coach(8.6, -33 + k * 21, -1.0);
   building({ x: -21, z: -20, w: 140, d: 10, h: 10, y: -1, ry: PI / 2, floors: 2, wallMat: M.stone('#e2d5ba'), roof: 'flat', bay: 3, winW: 1.6, door: false, chimneys: 0, consoles: true });
+  for (const zz of [-22, -10, 2, 14]) { // saçaktan sarkan lambalar
+    cyl(M.iron('#22201d'), null, 0, 4.25, zz, 0.015, 0.7, CYL6);
+    put(HEXCONE, M.iron('#22201d'), null, 0, 3.92, zz, 0.42, 0.2, 0.42);
+    put(SPH, M.emit('#ffc98a', 2.6), null, 0, 3.8, zz, 0.17, 0.17, 0.17, 0, 0, 0, false);
+    G.lamps.push(Object.assign(V(0, 3.6, zz), { i: 14, d: 14, c: '#ffc68a' }));
+  }
+  model('vintage_suitcase', 2.6, 2.2, { ry: -0.5 });
+  model('vintage_suitcase', -2.9, -6.5, { ry: 1.3 });
+  for (const zz of [-3, 7.5]) { model('wooden_crate_01', 2.9, zz, { ry: PI / 2 }); model('wooden_crate_01', 2.9, zz, { y: 0.35, ry: PI / 2 + 0.15 }); }
+  model('Lantern_01', 2.9, -3, { y: 0.7, s: 1.4 });
   G.anchors = { peron: V(0, 3.0, -6), gar: V(0, 0.2, 22) };
   G.start = [-1.6, 11, 0];
   G.bounds = [-3.9, 3.9, -96, 48];
