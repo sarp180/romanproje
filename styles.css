@@ -648,7 +648,7 @@ p { text-wrap: pretty; }
   position: absolute; left: 50%; margin: 0; box-sizing: border-box;
   width: min(36rem, calc(100% - 3rem)); padding: 0 1rem;
   transform: translate(-50%, -50%); opacity: 0; will-change: transform, opacity;
-  color: #D9BD83; text-align: center; text-wrap: balance; text-shadow: 0 0 28px rgba(217,189,131,.16);
+  color: #D9BD83; text-align: center; text-wrap: balance;
   font: italic 400 clamp(1.25rem, 0.95rem + 1.3vw, 2rem)/1.35 var(--serif-display);
 }
 
