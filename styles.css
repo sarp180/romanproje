@@ -676,6 +676,7 @@ p { text-wrap: pretty; }
   transition: opacity 1.3s ease, transform 1.8s var(--ease-out), filter 1.3s ease;
 }
 .intro-line.is-in { opacity: 1; filter: none; transform: translate(-50%, -50%); }
+.intro-line.is-final { font: 700 clamp(2.25rem, 1.3rem + 4.4vw, 4.5rem)/1.04 var(--serif-display); font-style: normal; letter-spacing: -0.02em; max-width: 14ch; }
 
 @media (max-width: 767px) {
   .intro-drift { --d: 8vw; }

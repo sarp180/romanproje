@@ -72,8 +72,11 @@ window.STORYMAP = {
     ],
     ortada: [
       "Bazı insanlar bütün ömürlerini tek bir mevsimde yaşar.",
+      "Raif Efendi'nin sessizliği, Berlin'de kalan bir aşkın yankısıdır.",
+      "Bir insanı tanımak, taşıdığı yerleri tanımaktır.",
       "Bazı yerler, terk edildikten sonra da içimizde kalır.",
-      "Yolculuk Ankara'da başlıyor."
+      "Defter açılıyor; mekânlar hafızanda yeniden yaşamaya başlıyor.",
+      "Okuduğunu Yaşamaya Var Mısın?"
     ],
     sure: { kayan: 7200, aralik: 3200, cumle: 4200 }
   },

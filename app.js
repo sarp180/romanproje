@@ -405,10 +405,12 @@
         await iwait(t.aralik || 3200, id);
       }
       await iwait(Math.max(0, (t.kayan || 7200) - (t.aralik || 3200)), id);
-      for (const c of I.ortada || []) {
+      for (const [i, c] of (I.ortada || []).entries()) {
+        const last = i === I.ortada.length - 1; // son cümle açılış başlığının harfleriyle döner
         line.textContent = c;
+        line.classList.toggle('is-final', last);
         line.classList.add('is-in');
-        await iwait(t.cumle || 4200, id);
+        await iwait((t.cumle || 4200) * (last ? 1.4 : 1), id);
         line.classList.remove('is-in');
         await iwait(reduceMotion ? 200 : 1400, id);
       }
