@@ -1032,7 +1032,7 @@ p { text-wrap: pretty; }
 .leaflet-bar a:hover { color: var(--gold) !important; }
 .leaflet-control-attribution { background: rgba(38,13,18,.6) !important; color: var(--ink-3); }
 :root:not([data-theme="dark"]) .leaflet-control-attribution { background: rgba(247,244,239,.85) !important; }
-.archive-label { border: 0; border-left: 1px solid var(--gold); background: rgba(38,13,18,.82) !important; color: #F0E9DE; }
+.archive-label { border: 0; background: rgba(38,13,18,.82) !important; color: #F0E9DE; }
 :root:not([data-theme="dark"]) .archive-label { background: rgba(247,244,239,.9) !important; color: var(--ink); }
 .archive-no { color: var(--gold); }
 .archive-place { font-weight: 500; font-size: 1.125rem; }
@@ -1042,7 +1042,7 @@ p { text-wrap: pretty; }
 .city-bar button:hover { background: none; color: var(--gold); }
 .city-bar button[aria-pressed="true"] { background: none; color: var(--gold); text-decoration-color: var(--gold); }
 .city-bar button[aria-pressed="true"] span { color: var(--gold); }
-.journey { border: 0; border-left: 1px solid var(--gold); background: rgba(38,13,18,.9); color: #F0E9DE; }
+.journey { border: 0; background: rgba(38,13,18,.9); color: #F0E9DE; }
 .journey-line { background: var(--gold); }
 .journey-line::after { border-color: var(--gold); }
 .map-toggle { border: 0 !important; background: rgba(38,13,18,.78) !important; color: #F0E9DE !important; }
@@ -1056,7 +1056,7 @@ p { text-wrap: pretty; }
 .pin.is-active::after { border-color: #C8664A; }
 .route-track { stroke: #D9BD83; }
 .route-line { stroke: #C8664A; }
-.pin-tip { border: 0; border-left: 1px solid var(--gold); background: #260D12; color: #F0E9DE; font-size: 1rem; font-weight: 500; }
+.pin-tip { border: 0; background: #260D12; color: #F0E9DE; font-size: 1rem; font-weight: 500; }
 .pin-tip-no { color: #D9BD83; }
 
 /* Ferahlık: masaüstünde daha geniş okuma payı */
