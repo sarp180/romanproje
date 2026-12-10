@@ -146,7 +146,7 @@
       <header class="stop-head">
         <span class="stop-num" aria-hidden="true">${n}</span>
         <div>
-          ${s.theme ? `<p class="stop-theme">${String(n).padStart(2, '0')} · ${esc(s.theme)}</p>` : ''}
+          ${s.theme ? `<p class="stop-theme">${esc(s.theme)}</p>` : ''}
           <h1 class="stop-title"><span class="sr-only">${n}. durak: </span>${esc(s.baslik)}</h1>
           <p class="stop-meta">${esc(s.yer)} <span aria-hidden="true">·</span> ${esc(s.zaman)}</p>
         </div>

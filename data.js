@@ -8,7 +8,7 @@
  *  cartoKey    : CARTO Positron harita altlığı için ücretsiz anahtar (https://carto.com/basemaps/apikey).
  *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
  *  kitap.kunye : Kapaktaki künye şeridi (dönemler ve kısa okuma rehberi).
- *  theme       : Durağın edebî teması; kartın üstünde "03 · Yabancılaşma" biçiminde görünür.
+ *  theme       : Durağın edebî teması; durak başlığının üstünde görünür (ör. "Yabancılaşma").
  *  koordinat   : [enlem, boylam]
  *  streetViewEmbedUrl: Site içinde açılan 360° sokak görünümünün gömme adresi.
  *                Google Haritalar'da sokak görünümünü aç > Paylaş > "Harita yerleştirin" > src="..." içindeki adres.
