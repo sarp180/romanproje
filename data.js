@@ -7,6 +7,8 @@
  *                Boş bırakılırsa QR kodlar sayfanın açıldığı adresi kullanır.
  *  cartoKey    : CARTO Positron harita altlığı için ücretsiz anahtar (https://carto.com/basemaps/apikey).
  *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
+ *  kitap.kunye : Kapaktaki künye şeridi (dönemler ve kısa okuma rehberi).
+ *  theme       : Durağın edebî teması; kartın üstünde "03 · Yabancılaşma" biçiminde görünür.
  *  koordinat   : [enlem, boylam]
  *  streetViewEmbedUrl: Site içinde açılan 360° sokak görünümünün gömme adresi.
  *                Google Haritalar'da sokak görünümünü aç > Paylaş > "Harita yerleştirin" > src="..." içindeki adres.
@@ -37,6 +39,10 @@ window.STORYMAP = {
     yazar: "Sabahattin Ali",
     yil: 1943,
     donem: "1920'lerin Berlin'i ve 1930'ların Ankara'sı",
+    kunye: {
+      donemler: ["1920'ler Berlin", "1930'lar Ankara"],
+      rehber: "Her durakta önce olayı ve alıntıyı oku, sonra mekâna dön: Bu yer karakter hakkında ne söylüyor, onu nasıl değiştiriyor?"
+    },
     giris:
       "Ankara'da sıradan bir memur sanılan Raif Efendi'nin defteri, okurunu Edremit Körfezi'nden enflasyon yıllarının Berlin'ine uzanan bir yolculuğa çıkarır. Bu harita, defterin sayfalarında geçen mekânları sırasıyla izler: her durakta bölümün özeti, romandan bir alıntı ve senin cevaplayacağın sorular var."
   },
@@ -44,6 +50,7 @@ window.STORYMAP = {
   duraklar: [
     {
       id: "ankara-sirket",
+      theme: "Görünmezlik ve Defter",
       baslik: "Şirket Binası ve Defterin Bulunuşu",
       yer: "Ulus, Ankara",
       zaman: "1930'lar",
@@ -74,6 +81,7 @@ window.STORYMAP = {
     },
     {
       id: "havran-cocukluk",
+      theme: "Sığınak ve Hafıza",
       baslik: "Çocukluk Yılları",
       yer: "Havran, Edremit Körfezi",
       zaman: "1900'ler – 1920'ler",
@@ -103,6 +111,7 @@ window.STORYMAP = {
     },
     {
       id: "berlin-tiergarten",
+      theme: "Yabancılaşma",
       baslik: "Tiergarten ve Sokaklar",
       yer: "Berlin, Almanya",
       zaman: "1920'lerin başı",
@@ -133,6 +142,7 @@ window.STORYMAP = {
     },
     {
       id: "berlin-galeri",
+      theme: "İmge ve Bakış",
       baslik: "Sanat Galerisi ve Madonna Portresi",
       yer: "Berlin, Almanya",
       zaman: "1920'lerin başı",
@@ -163,6 +173,7 @@ window.STORYMAP = {
     },
     {
       id: "berlin-atlantik",
+      theme: "Maske ve Mahremiyet",
       baslik: "Atlantik Kabaresi ve Pansiyon",
       yer: "Berlin, Almanya",
       zaman: "1920'lerin başı",
@@ -192,6 +203,7 @@ window.STORYMAP = {
     },
     {
       id: "ankara-gar",
+      theme: "Eşik ve Veda",
       baslik: "Tren Garı ve Veda",
       yer: "Ankara Garı",
       zaman: "1920'ler – 1930'lar",

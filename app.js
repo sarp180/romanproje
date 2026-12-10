@@ -58,7 +58,11 @@
     const g = groups.find((g) => L.latLng(g.at).distanceTo(s.koordinat) < 30000);
     g ? g.nums.push(i + 1) : groups.push({ at: s.koordinat, nums: [i + 1] });
   });
-  const addRoute = (m) => L.polyline(route, { color: ACCENT, weight: 1.5, opacity: 0.9, dashArray: '2 7', lineCap: 'round', interactive: false }).addTo(m);
+  // Rota iki katman: soluk bir iz ve üstünde terakota noktalı yol (renkler CSS'ten, temaya uyar).
+  const addRoute = (m) => {
+    L.polyline(route, { className: 'route-track', color: '#1C1B18', weight: 5, opacity: 0.08, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(m);
+    L.polyline(route, { className: 'route-line', color: ACCENT, weight: 2, opacity: 0.9, dashArray: '0.1 7', lineCap: 'round', interactive: false }).addTo(m);
+  };
 
   const map = L.map('map', { zoomControl: false, worldCopyJump: true });
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Yakınlaş', zoomOutTitle: 'Uzaklaş' }).addTo(map);
@@ -90,7 +94,20 @@
     });
   };
   map.on('zoomend', syncLayers);
-  map.fitBounds(bounds, { padding: [32, 32] });
+
+  // Haritanın köşesindeki arşiv etiketi: aktif durağın yeri ve dönemi.
+  const archive = new (L.Control.extend({
+    onAdd() { const d = L.DomUtil.create('div', 'archive-label'); d.setAttribute('aria-hidden', 'true'); return d; }
+  }))({ position: 'topleft' }).addTo(map).getContainer();
+  const setArchive = (n) => {
+    const s = stops[n - 1];
+    archive.innerHTML = n
+      ? `<span class="archive-no">Kayıt ${String(n).padStart(2, '0')}</span><span class="archive-place">${esc(s.yer)}</span><span class="archive-time">${esc(s.zaman)}</span>`
+      : `<span class="archive-no">${N} durak</span><span class="archive-place">${esc(D.kitap.ad)}</span><span class="archive-time">${esc((D.kitap.kunye?.donemler || [D.kitap.donem]).join(' · '))}</span>`;
+  };
+  // Kapak görünümünde rota, sol üstteki arşiv etiketinin altında kalmasın.
+  const coverPad = { paddingTopLeft: [32, 96], paddingBottomRight: [56, 32] };
+  map.fitBounds(bounds, coverPad);
   syncLayers();
 
   // ---------- Hikâye paneli ----------
@@ -101,7 +118,12 @@
     <article class="cover">
       <h1 class="cover-title">${esc(D.kitap.ad)}</h1>
       <p class="cover-byline">${esc(D.kitap.yazar)} <span aria-hidden="true">·</span> ${esc(D.kitap.yil)}</p>
-      <p class="cover-period">${esc(D.kitap.donem)}</p>
+      <dl class="kunye">
+        <div><dt>Dönem</dt><dd>${esc((D.kitap.kunye?.donemler || [D.kitap.donem]).join(' · '))}</dd></div>
+        <div><dt>Rota</dt><dd>${N} durak · ${groups.length} yer</dd></div>
+        ${D.kitap.kunye?.rehber ? `<div class="kunye-wide"><dt>Mekân okuma rehberi</dt><dd>${esc(D.kitap.kunye.rehber)}</dd></div>` : ''}
+        <div class="kunye-wide"><dt>Rota çizelgesi</dt><dd>Alt çubuktaki dolu noktalar gezdiğin, altı işaretli noktalar not yazdığın durakları gösterir.</dd></div>
+      </dl>
       <p class="lede">${esc(D.kitap.giris)}</p>
       <h2 class="section-title">Duraklar</h2>
       <ol class="toc">
@@ -124,6 +146,7 @@
       <header class="stop-head">
         <span class="stop-num" aria-hidden="true">${n}</span>
         <div>
+          ${s.theme ? `<p class="stop-theme">${String(n).padStart(2, '0')} · ${esc(s.theme)}</p>` : ''}
           <h1 class="stop-title"><span class="sr-only">${n}. durak: </span>${esc(s.baslik)}</h1>
           <p class="stop-meta">${esc(s.yer)} <span aria-hidden="true">·</span> ${esc(s.zaman)}</p>
         </div>
@@ -140,7 +163,7 @@
         ${s.alinti?.metin ? `
         <blockquote class="quote">
           <p>${esc(s.alinti.metin)}</p>
-          <footer>${esc(D.kitap.yazar)}, <cite>${esc(D.kitap.ad)}</cite>${s.alinti.kaynak ? ` <span aria-hidden="true">·</span> ${esc(s.alinti.kaynak)}` : ''}</footer>
+          <footer>— ${esc(D.kitap.yazar)}, <cite>${esc(D.kitap.ad)}</cite>${s.alinti.kaynak ? ` <span aria-hidden="true">·</span> ${esc(s.alinti.kaynak)}` : ''}</footer>
         </blockquote>` : ''}
 
         ${g.src || g.aciklama ? `
@@ -212,6 +235,7 @@
           ? `Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
           : 'Bu tarayıcı notları saklayamıyor (gizli sekme olabilir). Notunu başka bir yere kopyala.';
         status.classList.toggle('is-error', !ok);
+        updateTimeline();
       }, 400);
     });
 
@@ -263,7 +287,23 @@
 
   // ---------- Gezinme ----------
   const ticks = $('#ticks');
-  ticks.innerHTML = stops.map((s, i) => `<li><button type="button" data-go="${i + 1}" aria-label="${i + 1}. durak: ${esc(s.baslik)}"></button></li>`).join('');
+  ticks.innerHTML = stops.map((s, i) => `<li><button type="button" data-go="${i + 1}"><span class="tl-node"></span><span class="tl-note"></span></button></li>`).join('');
+  const visitedKey = `storymap:${D.kitap.id}:gezilen`;
+  const visited = new Set((() => { try { return JSON.parse(store.get(visitedKey) || '[]'); } catch { return []; } })());
+  const updateTimeline = () => {
+    ticks.querySelectorAll('button').forEach((b, i) => {
+      const n = i + 1;
+      const seen = visited.has(stops[i].id);
+      const note = store.get(noteKey(n)).trim() !== '';
+      b.classList.toggle('is-visited', seen);
+      b.classList.toggle('has-note', note);
+      b.classList.toggle('is-active', n === current);
+      b.toggleAttribute('aria-current', n === current);
+      const label = `${n}. durak: ${stops[i].baslik}${seen ? ', gezildi' : ''}${note ? ', not yazıldı' : ''}`;
+      b.setAttribute('aria-label', label);
+      b.title = label;
+    });
+  };
 
   function go(n, { initial = false } = {}) {
     n = Math.max(0, Math.min(N, n | 0));
@@ -283,11 +323,9 @@
     $('#next').disabled = n === N;
     $('#next-label').textContent = n === 0 ? 'Yolculuğa başla' : 'Sonraki';
     $('#count').textContent = n === 0 ? `${N} durak` : `${n} / ${N}`;
-    ticks.querySelectorAll('button').forEach((b, i) => {
-      b.classList.toggle('is-done', i + 1 < n);
-      b.classList.toggle('is-active', i + 1 === n);
-      b.toggleAttribute('aria-current', i + 1 === n);
-    });
+    if (n) { visited.add(stops[n - 1].id); store.set(visitedKey, JSON.stringify([...visited])); }
+    updateTimeline();
+    setArchive(n);
 
     const url = new URL(location.href);
     n ? url.searchParams.set('durak', n) : url.searchParams.delete('durak');
@@ -295,7 +333,7 @@
     $('#announce').textContent = n ? `${n}. durak, ${N} duraktan: ${stops[n - 1].baslik}, ${stops[n - 1].yer}` : 'Giriş';
 
     const animate = !reduceMotion && !initial;
-    if (n === 0) map.flyToBounds(bounds, { padding: [32, 32], animate, duration: 1.4 });
+    if (n === 0) map.flyToBounds(bounds, { ...coverPad, animate, duration: 1.4 });
     else {
       const s = stops[n - 1];
       animate ? map.flyTo(s.koordinat, s.zoom || 14, { duration: 1.6 }) : map.setView(s.koordinat, s.zoom || 14, { animate: false });
