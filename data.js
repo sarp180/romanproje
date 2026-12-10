@@ -9,6 +9,14 @@
  *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
  *  kitap.kunye : Kapaktaki künye şeridi (dönemler ve kısa okuma rehberi).
  *  theme       : Durağın edebî teması; durak başlığının üstünde görünür (ör. "Yabancılaşma").
+ *  donemSahnesi: "Dönemde Gez" 360° sahnesi. Her bakış noktası (noktalar[]):
+ *                tur: ulus | kasaba | park | cadde | galeri | kabare | gar  (çizim türü)
+ *                yakin / zeytin / gece / peron: çizim seçenekleri
+ *                bilgiler[]: { yaw (derece, sağa +), pitch (yukarı +), baslik, aciklama,
+ *                              gorsel: { src, aciklama, kaynak, sayfa } }  (isteğe bağlı arşiv fotoğrafı)
+ *                gecisler[]: { hedef (nokta sırası), yaw, etiket }
+ *                pano: { src, yaw, genislik, kaynak }  (isteğe bağlı: panoramanın içine yerleştirilecek dönem fotoğrafı)
+ *                Görsel için CORS izni olan bir adres gerekir (ör. upload.wikimedia.org).
  *  koordinat   : [enlem, boylam]
  *  streetViewEmbedUrl: Site içinde açılan 360° sokak görünümünün gömme adresi.
  *                Google Haritalar'da sokak görünümünü aç > Paylaş > "Harita yerleştirin" > src="..." içindeki adres.
@@ -73,6 +81,55 @@ window.STORYMAP = {
         aciklama: "1930'ların Ulus Meydanı: memurların kalabalık yürüyüşü, tramvay hattı ve yeni başkentin yükselen kâgir binaları.",
         not: "Arşiv fotoğrafı önerisi."
       },
+      donemSahnesi: {
+        noktalar: [
+          {
+            "ad": "Ulus Meydanı",
+            "tur": "ulus",
+            "bilgiler": [
+              {
+                "yaw": -120,
+                "pitch": 9,
+                "baslik": "Ankara Kalesi",
+                "aciklama": "Eski Ankara, kalenin eteklerine kurulmuş küçük bir Anadolu şehriydi. 1923'te başkent olunca resmî ve ticari hayat kalenin altındaki Ulus çevresinde toplandı."
+              },
+              {
+                "yaw": 40,
+                "pitch": 4,
+                "baslik": "Yeni iş binaları",
+                "aciklama": "1920'ler ve 1930'larda Ulus'ta bankalar, oteller ve iş hanları yükseldi. Raif Efendi'nin mütercim olarak çalıştığı türden şirketler bu yeni iş merkezlerinde yer alıyordu."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 1,
+                "yaw": 0,
+                "etiket": "Şirketin caddesine yürü"
+              }
+            ]
+          },
+          {
+            "ad": "Şirketin bulunduğu cadde",
+            "tur": "ulus",
+            "yakin": true,
+            "bilgiler": [
+              {
+                "yaw": 70,
+                "pitch": 6,
+                "baslik": "Memurlar şehri",
+                "aciklama": "Kuruluş yıllarının Ankara'sında nüfusun önemli bir bölümü devlet memurları ve şirket çalışanlarıydı. Yeni dikilen fidanlar, şehrin henüz kurulmakta olduğunu hatırlatıyordu."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 0,
+                "yaw": 180,
+                "etiket": "Meydana dön"
+              }
+            ]
+          }
+        ]
+      },
       sorular: [
         "Anlatıcı, Raif Efendi'yi ilk tanıdığında onu nasıl değerlendiriyor? Bu ilk izlenim, defteri okuduktan sonra nasıl değişiyor?",
         "Bir insanın hayatını bir çekmecede, bir defterin içinde saklaması onun kişiliği hakkında ne düşündürüyor?",
@@ -102,6 +159,55 @@ window.STORYMAP = {
       gorsel: {
         src: "",
         aciklama: "Havran ovasında zeytinlikler ve arkada Kaz Dağları'nın silueti; kasabanın taş evleri ve eski bir sabunhane yapısı."
+      },
+      donemSahnesi: {
+        noktalar: [
+          {
+            "ad": "Kasaba",
+            "tur": "kasaba",
+            "bilgiler": [
+              {
+                "yaw": 4,
+                "pitch": 5,
+                "baslik": "Taş evler ve cami",
+                "aciklama": "Havran, Edremit Körfezi'nin iç kesiminde küçük bir kasabadır. Raif'in çocukluğu bu ağır, değişmeyen taşra düzeninde geçer."
+              },
+              {
+                "yaw": -100,
+                "pitch": 12,
+                "baslik": "Kaz Dağları",
+                "aciklama": "Körfezin kuzeyinde yükselen Kaz Dağları (antik adıyla İda), bölgenin iklimini ve çevresindeki zeytinlikleri besler."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 1,
+                "yaw": 120,
+                "etiket": "Zeytinliklere çık"
+              }
+            ]
+          },
+          {
+            "ad": "Zeytinlikler",
+            "tur": "kasaba",
+            "zeytin": true,
+            "bilgiler": [
+              {
+                "yaw": 30,
+                "pitch": 2,
+                "baslik": "Zeytin ve sabun",
+                "aciklama": "Edremit Körfezi çevresinde zeytinyağı ve zeytinyağından sabun üretimi yüzyıllardır sürer. Raif'in babası da bu işle uğraşır ve oğlunu sabunculuğu öğrenmesi için Almanya'ya gönderir."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 0,
+                "yaw": -60,
+                "etiket": "Kasabaya in"
+              }
+            ]
+          }
+        ]
       },
       sorular: [
         "Raif'in çocukluğundaki hangi özellikler, Berlin'de ve Ankara'da karşılaştığımız yetişkin Raif'i açıklıyor?",
@@ -134,6 +240,54 @@ window.STORYMAP = {
         aciklama: "1920'lerde Tiergarten: kışın çıplak ağaçlar arasında uzanan geniş yürüyüş yolu, uzakta Zafer Sütunu.",
         not: "Dönem kartpostalı önerisi."
       },
+      donemSahnesi: {
+        noktalar: [
+          {
+            "ad": "Tiergarten yolu",
+            "tur": "park",
+            "bilgiler": [
+              {
+                "yaw": 0,
+                "pitch": 10,
+                "baslik": "Zafer Sütunu",
+                "aciklama": "Raif'in Berlin'de olduğu yıllarda Zafer Sütunu (Siegessäule), parkın kenarındaki Königsplatz'ta, Reichstag binasının önünde duruyordu. Bugünkü yerine, parkın ortasına 1939'da taşındı."
+              },
+              {
+                "yaw": 140,
+                "pitch": 4,
+                "baslik": "Kentin ortasında bir orman",
+                "aciklama": "Bir zamanlar av alanı olan Tiergarten, 1920'lerde Berlinlilerin yürüyüş yeriydi. Raif'in kimseyle konuşmadan saatlerce dolaştığı yerler böyle parklardır."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 1,
+                "yaw": 180,
+                "etiket": "Şehir sokaklarına çık"
+              }
+            ]
+          },
+          {
+            "ad": "Şehir sokakları",
+            "tur": "cadde",
+            "bilgiler": [
+              {
+                "yaw": 60,
+                "pitch": 14,
+                "baslik": "Enflasyon yılları",
+                "aciklama": "1923'te Alman markı neredeyse tamamen değerini yitirdi; fiyatlar gün içinde birkaç kez değişebiliyordu. Yabancı parayla yaşayanlar için hayat ucuz, Berlinliler için ağırdı."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 0,
+                "yaw": 0,
+                "etiket": "Parka dön"
+              }
+            ]
+          }
+        ]
+      },
       sorular: [
         "Berlin, Raif'e Havran'ın veremediği neyi veriyor? Bu özgürlüğün bir bedeli var mı?",
         "Savaş sonrası Almanya'nın ekonomik bunalımı, karakterlerin hayatına romanda nasıl yansıyor?",
@@ -165,6 +319,55 @@ window.STORYMAP = {
         aciklama: "Andrea del Sarto, 'Harpiler Madonnası' (1517), Uffizi Galerisi. Raif'in portreyi benzettiği tablo.",
         not: "Kamu malı reprodüksiyon kullanılabilir."
       },
+      donemSahnesi: {
+        noktalar: [
+          {
+            "ad": "Sergi salonu",
+            "tur": "galeri",
+            "bilgiler": [
+              {
+                "yaw": 0,
+                "pitch": -9,
+                "baslik": "Kürk mantolu kadın",
+                "aciklama": "Raif'in önünde günlerce durduğu otoportre. Romanda resmin ressamı da modeli de Maria Puder'dir; Raif ona içinden 'Kürk Mantolu Madonna' adını verir. Sahnedeki tablo temsilîdir."
+              },
+              {
+                "yaw": -80,
+                "pitch": 6,
+                "baslik": "Yeni ressamlar",
+                "aciklama": "1920'lerin Berlin'inde dışavurumculuk ve Yeni Nesnellik gibi akımlar sergilerde yan yana görülürdü; genç ressamlar için sergiler görünür olmanın başlıca yoluydu."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 1,
+                "yaw": 0,
+                "etiket": "Portreye yaklaş"
+              }
+            ]
+          },
+          {
+            "ad": "Portrenin önünde",
+            "tur": "galeri",
+            "yakin": true,
+            "bilgiler": [
+              {
+                "yaw": 22,
+                "pitch": 14,
+                "baslik": "Harpiler Madonnası",
+                "aciklama": "Raif, portredeki yüzü Andrea del Sarto'nun 1517 tarihli 'Harpiler Madonnası' tablosundaki Meryem'e benzetir. Bu tablo bugün Floransa'daki Uffizi Galerisi'ndedir."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 0,
+                "yaw": 180,
+                "etiket": "Salona dön"
+              }
+            ]
+          }
+        ]
+      },
       sorular: [
         "Raif neden tablonun karşısına her gün yeniden dönüyor? Resimde aradığı şey nedir?",
         "Bir sanat eserinin bir insanın hayatını değiştirmesi mümkün mü? Romandan ve kendi deneyiminden örnek ver.",
@@ -194,6 +397,55 @@ window.STORYMAP = {
       gorsel: {
         src: "",
         aciklama: "1920'ler Berlin kabaresi: loş sahne ışığı, küçük yuvarlak masalar, duman; karşısında sade bir pansiyon odasının penceresi."
+      },
+      donemSahnesi: {
+        noktalar: [
+          {
+            "ad": "Kabare salonu",
+            "tur": "kabare",
+            "bilgiler": [
+              {
+                "yaw": 0,
+                "pitch": 8,
+                "baslik": "Sahne",
+                "aciklama": "Weimar Berlin'inin kabarelerinde şarkı, dans ve hiciv bir aradaydı. Romanda Maria'nın geceleri çalıştığı Atlantik de böyle bir eğlence yeridir."
+              },
+              {
+                "yaw": -110,
+                "pitch": -12,
+                "baslik": "Masalar",
+                "aciklama": "Raif, Maria'yı görmek için bu salona gelir; kalabalığın, müziğin ve dumanın içinde yine kenarda, sessiz bir izleyici olarak kalır."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 1,
+                "yaw": 180,
+                "etiket": "Gece sokağına çık"
+              }
+            ]
+          },
+          {
+            "ad": "Gece sokağı",
+            "tur": "cadde",
+            "gece": true,
+            "bilgiler": [
+              {
+                "yaw": -50,
+                "pitch": 12,
+                "baslik": "Yeni Kadın",
+                "aciklama": "1920'lerde çalışan, kısa saçlı ve bağımsızlığını savunan 'Yeni Kadın' tipi Berlin sokaklarında görünür hâle geldi. Maria Puder bu kuşağın bir temsilcisidir."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 0,
+                "yaw": 0,
+                "etiket": "Kabareye dön"
+              }
+            ]
+          }
+        ]
       },
       sorular: [
         "Maria, kadın-erkek ilişkileri hakkında nasıl düşünüyor? Bu görüşler 1920'ler için neden dikkat çekicidir?",
@@ -225,6 +477,55 @@ window.STORYMAP = {
         src: "",
         aciklama: "1937'de açılan Ankara Garı'nın modernist cephesi ve peronda bekleyen yolcular.",
         not: "Arşiv fotoğrafı önerisi."
+      },
+      donemSahnesi: {
+        noktalar: [
+          {
+            "ad": "Gar cephesi",
+            "tur": "gar",
+            "bilgiler": [
+              {
+                "yaw": 0,
+                "pitch": 27,
+                "baslik": "1937 binası",
+                "aciklama": "Ankara Garı'nın bugünkü binası, mimar Şekip Akalın'ın tasarımıyla 1937'de açıldı; yatay hatlarıyla dönemin modern mimarisini yansıtır."
+              },
+              {
+                "yaw": 100,
+                "pitch": 4,
+                "baslik": "Demiryolu ve Cumhuriyet",
+                "aciklama": "Erken Cumhuriyet döneminde demiryolu ağı hızla genişletildi; tren, Anadolu'yu yeni başkente bağlayan modernleşmenin simgesiydi."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 1,
+                "yaw": 180,
+                "etiket": "Perona geç"
+              }
+            ]
+          },
+          {
+            "ad": "Peron",
+            "tur": "gar",
+            "peron": true,
+            "bilgiler": [
+              {
+                "yaw": 0,
+                "pitch": -4,
+                "baslik": "Bekleyiş",
+                "aciklama": "Romanda trenler hep bir ayrılığı ya da gelmeyen birini çağrıştırır. Raif, Berlin'den ayrılırken Maria'nın peşinden geleceğine inanır."
+              }
+            ],
+            "gecisler": [
+              {
+                "hedef": 0,
+                "yaw": 180,
+                "etiket": "Gar binasına dön"
+              }
+            ]
+          }
+        ]
       },
       sorular: [
         "Raif'in yıllarca yanlış bir inançla yaşaması, onun Ankara'daki suskun hayatını nasıl açıklıyor?",

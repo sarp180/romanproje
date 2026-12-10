@@ -382,6 +382,76 @@ p { text-wrap: pretty; }
   .viewer-bar { grid-template-columns: 1fr auto auto; grid-template-areas: "head modes close"; }
 }
 
+/* Dönemde Gez */
+.period-tools { display: flex; gap: 0.5rem; }
+.period-tools .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.period-stage {
+  position: relative; flex: 1; min-height: 0; overflow: hidden;
+  background: #2a2118; touch-action: none; cursor: grab; outline: none;
+}
+.period-stage:active { cursor: grabbing; }
+.period-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.period-canvas { display: block; width: 100%; height: 100%; }
+.period-fade { position: absolute; inset: 0; background: #efe4cb; opacity: 0; pointer-events: none; }
+.period-spots { position: absolute; inset: 0; pointer-events: none; }
+.spot {
+  position: absolute; left: 0; top: 0; pointer-events: auto;
+  display: flex; align-items: center; gap: 0.5rem;
+  margin: -22px 0 0 -22px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: #1C1B18; will-change: transform;
+}
+.spot-mark {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: rgba(247,244,239,.92); border: 1px solid #1C1B18;
+  outline: 1px solid rgba(247,244,239,.92); outline-offset: 2px;
+  box-shadow: 0 3px 10px rgba(20,14,8,.35);
+  transition: transform .3s var(--ease-out), background-color .2s;
+}
+.spot-go .spot-mark { background: #9E3B24; border-color: #F7F4EF; color: #F7F4EF; outline-color: #9E3B24; }
+.spot:hover .spot-mark, .spot:focus-visible .spot-mark { transform: scale(1.08); }
+.spot:focus-visible { outline: none; }
+.spot:focus-visible .spot-mark { outline: 2px solid #9E3B24; }
+.spot-label {
+  padding: 0.3125rem 0.625rem; background: rgba(247,244,239,.92); border: 1px solid #1C1B18;
+  font: 500 0.8125rem/1.2 var(--sans); white-space: nowrap;
+}
+.period-hint {
+  position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); margin: 0;
+  padding: 0.4375rem 0.875rem; background: rgba(28,27,24,.72); color: #F7F4EF;
+  font: 400 0.8125rem/1.3 var(--sans); pointer-events: none; white-space: nowrap;
+}
+.period-hint[hidden] { display: none; }
+.period-card {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 72%; overflow-y: auto;
+  padding: 1.25rem var(--pad) 1.5rem; background: var(--paper); color: var(--ink);
+  border-top: 1px solid var(--ink); box-shadow: 0 -12px 30px rgba(20,14,8,.3);
+  animation: card-in .45s var(--ease-out);
+}
+.period-card[hidden] { display: none; }
+@keyframes card-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.period-card-close {
+  position: absolute; top: 0.75rem; right: 0.75rem; width: 2.75rem; height: 2.75rem;
+  display: grid; place-items: center; border: 1px solid var(--rule); background: var(--paper); cursor: pointer;
+}
+.period-card-close:hover { border-color: var(--ink); }
+.period-card-fig { margin: 0 3.25rem 1rem 0; }
+.period-card-fig img, .period-card-fig canvas { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.period-card-fig figcaption { margin-top: 0.375rem; font: 400 0.75rem/1.4 var(--sans); color: var(--ink-3); }
+.period-card-fig figcaption a { color: var(--ink-2); text-underline-offset: 3px; }
+.period-card-title { font: 600 1.375rem/1.2 var(--serif-display); margin: 0 0 0.25rem; outline: none; }
+.period-card-meta { font: 400 0.8125rem/1.4 var(--sans); color: var(--ink-3); margin: 0 0 0.875rem; }
+.period-card-text { font: 400 1rem/1.65 var(--serif-text); margin: 0 0 1.25rem; }
+.period-card-quote { margin: 0; padding: 0.25rem 0 0.25rem 1rem; border-left: 1px solid var(--accent); }
+.period-card-quote p { font: italic 400 1.0625rem/1.6 var(--serif-text); margin: 0 0 0.5rem; }
+.period-card-quote footer { font: 400 0.75rem/1.4 var(--sans); color: var(--ink-3); }
+@media (min-width: 960px) {
+  .period-card { left: auto; top: 1rem; right: 1rem; bottom: 1rem; width: 24rem; max-height: none; border: 1px solid var(--ink); box-shadow: 0 16px 40px rgba(20,14,8,.35); }
+}
+@media (max-width: 959px) {
+  .period .viewer-bar { grid-template-columns: 1fr auto; grid-template-areas: "head close" "modes modes"; }
+  .period .period-tools:not(:has(.btn:not([hidden]))) { display: none; }
+}
+
 /* Theme toggle */
 .masthead-actions { display: flex; gap: 0.5rem; flex: none; }
 .btn-icon { width: 2.75rem; padding: 0; justify-content: center; }

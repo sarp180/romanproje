@@ -200,8 +200,12 @@
       <section class="share">
         <div class="share-actions">
         <button class="btn btn-ghost" type="button" id="sv-open" aria-haspopup="dialog">
-          <svg class="icon" aria-hidden="true"><use href="#i-pano"/></svg><span>360° Sokak Görünümü</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-pano"/></svg><span>Bugünkü 360° Görünüm</span>
         </button>
+        ${s.donemSahnesi?.noktalar?.length ? `
+        <button class="btn btn-ghost" type="button" id="era-open" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-era"/></svg><span>Dönemde Gez (Sanal Sahne)</span>
+        </button>` : ''}
         <button class="btn btn-ghost" type="button" id="qr-toggle" aria-expanded="false" aria-controls="qr-panel">
           <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg><span>Bu durağın QR kodu</span>
         </button>
@@ -261,6 +265,7 @@
     });
 
     $('#sv-open').addEventListener('click', () => openViewer(n));
+    $('#era-open')?.addEventListener('click', (e) => openEra(n, e.currentTarget));
 
     const toggle = $('#qr-toggle');
     const panel = $('#qr-panel');
@@ -348,7 +353,7 @@
     if (t) go(+t.dataset.go);
   });
   document.addEventListener('keydown', (e) => {
-    if (viewer.open) return;
+    if (viewer.open || $('#period').open) return;
     if (!$('#poster').hidden) { if (e.key === 'Escape') closePoster(); return; }
     if (e.target.closest('input, textarea, select, [contenteditable]') || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') go(current + 1);
@@ -506,6 +511,25 @@
   viewer.addEventListener('close', () => { frame.src = 'about:blank'; $('#sv-open')?.focus(); });
   viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
 
+  // ---------- Dönemde Gez (Three.js sahnesi; ilk açılışta yüklenir) ----------
+  async function openEra(n, btn) {
+    const label = btn.querySelector('span');
+    const text = label.textContent;
+    btn.setAttribute('aria-busy', 'true');
+    label.textContent = 'Sahne hazırlanıyor…';
+    try {
+      const m = await import('./sahne.js');
+      await m.openScene(stops[n - 1], { kitap: D.kitap.ad, yazar: D.kitap.yazar, onClose: () => btn.isConnected && btn.focus() });
+      label.textContent = text;
+    } catch (err) {
+      console.error(err);
+      label.textContent = 'Sahne açılamadı; bağlantını kontrol edip yeniden dene';
+      setTimeout(() => { label.textContent = text; }, 4000);
+    } finally {
+      btn.removeAttribute('aria-busy');
+    }
+  }
+
   // ---------- Koyu mod (varsayılan açık) ----------
   const themeBtn = $('#theme-toggle');
   const applyTheme = (dark) => {
@@ -526,4 +550,5 @@
   go(parseInt(params.get('durak'), 10) || 0, { initial: true });
   if (params.has('poster')) openPoster();
   else if (params.has('sv') && current) openViewer(current);
+  else if (params.has('donem') && current && stops[current - 1].donemSahnesi) openEra(current, $('#era-open'));
 })();

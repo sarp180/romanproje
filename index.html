@@ -21,6 +21,11 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
     <symbol id="i-pano" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M12 8V3M9.5 5.5L12 3l2.5 2.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+    <symbol id="i-step" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+    <symbol id="i-motion" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="1.5"/><path d="M4 9a8 8 0 000 6M20 9a8 8 0 010 6"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-era" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
@@ -78,6 +83,30 @@
     </header>
     <iframe class="viewer-frame" id="viewer-frame" title="360° sokak görünümü" allow="fullscreen; accelerometer; gyroscope" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
     <p class="viewer-note">Parmağınla sürükleyerek etrafına bak, yerdeki oklara dokunarak ilerle. Görüntü siyah ya da boş kalırsa bu noktada sokak çekimi yoktur: <strong>Uydu</strong>'ya geç ya da <a id="viewer-external" href="#" target="_blank" rel="noopener noreferrer">Google Haritalar'da yakındaki bir sokağı seç</a>.</p>
+  </dialog>
+
+  <dialog class="viewer period" id="period" aria-labelledby="period-title">
+    <header class="viewer-bar">
+      <div class="viewer-heading">
+        <h2 class="viewer-title" id="period-title"></h2>
+        <p class="viewer-sub" id="period-sub"></p>
+      </div>
+      <div class="viewer-modes period-tools">
+        <button class="btn btn-ghost btn-icon" type="button" id="period-motion" aria-pressed="false" aria-label="Telefonun hareketiyle bak" hidden><svg class="icon" aria-hidden="true"><use href="#i-motion"/></svg></button>
+        <button class="btn btn-ghost btn-icon" type="button" id="period-full" aria-pressed="false" aria-label="Tam ekran" hidden><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg></button>
+      </div>
+      <button class="btn viewer-close" type="button" id="period-close">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span>Haritaya dön</span>
+      </button>
+    </header>
+    <div class="period-stage" id="period-stage" tabindex="0" aria-label="Sanal dönem sahnesi. Sürükleyerek ya da ok tuşlarıyla etrafına bak.">
+      <canvas class="period-canvas" id="period-canvas"></canvas>
+      <div class="period-spots" id="period-spots"></div>
+      <div class="period-fade" id="period-fade" aria-hidden="true"></div>
+      <p class="period-hint" id="period-hint">Sürükleyerek etrafına bak · noktalara dokun</p>
+      <aside class="period-card" id="period-card" aria-labelledby="period-card-title" hidden></aside>
+    </div>
+    <p class="viewer-note">Tarihî arşiv verileriyle kurgulanmış sanal dönem sahnesi. Çizimler temsilîdir; bilgi noktalarındaki metinler tarihî kaynaklara dayanır.</p>
   </dialog>
 
   <section class="poster-view" id="poster" hidden aria-label="Sergi posteri önizlemesi">
