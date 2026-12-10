@@ -19,7 +19,7 @@
  * NOT: Alıntılar, ilk cümle dışında, kullanılan baskıyla karşılaştırılıp doğrulanmalıdır.
  */
 window.STORYMAP = {
-  siteUrl: "",
+  siteUrl: "https://sarp180.github.io/romanproje/",
   cartoKey: "",
 
   proje: {
