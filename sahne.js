@@ -1976,11 +1976,11 @@ const BUILD = {
   galeri(p) {
     if (p.yakin) return portreOdasi();
     indoorEnv({ exposure: 1.0, fog: ['#2b2119', 0.014], envSky: ['#a8a296', '#5e4f3e', '#1c140d'], envI: 0.32 });
-    G.hemi = 0.26; G.sunI = 0.55; G.maxLamps = 14; G.pictureLights = true;
+    G.hemi = 0.36; G.sunI = 0.6; G.maxLamps = 14; G.pictureLights = true;
     const X0 = -8, X1 = 8, Z0 = -14, Z1 = 14, H = 6.2;
-    room(X0, X1, Z0, Z1, H, { floor: M.herring('#8a6442'), floorS: 2.2, wall: M.damask('#5f6d5d'), ceil: M.plaster('#b9ae98') });
+    room(X0, X1, Z0, Z1, H, { floor: M.herring('#b0815a'), floorS: 2.2, wall: M.damask('#5f6d5d'), ceil: M.plaster('#b9ae98') });
     const wood = M.wood('#3e2a1c'), trim = M.plaster('#cdbf9f');
-    plane(M.velvet('#5a1d24'), 2.6, 22, 1.2, 0, 0, 0.012); // orta yolluk
+    plane(M.velvet('#8a3340'), 2.6, 22, 1.2, 0, 0, 0.012); // orta yolluk
     for (const sx of [-1.36, 1.36]) plane(M.gold(), 0.06, 22, 1, sx, 0, 0.014);
     for (const side of ['n', 's', 'w', 'e']) {
       const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 'n' || side === 's' ? 16 : 28;
@@ -1993,7 +1993,23 @@ const BUILD = {
       bx(trim, F, 0, H - 0.5, 0.06, len, 0.08, 0.12, 0, false);
       for (let u = -len / 2 + 0.15; u < len / 2; u += 0.24) bx(trim, F, u, H - 0.6, 0.06, 0.1, 0.12, 0.1, 0, false);
     }
-    bx(M.emit('#cfd6dc', 0.5), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı: bulutlu gün ışığı
+    bx(M.emit('#b9c0c6', 0.32), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false); // tavan ışıklığı: bulutlu gün ışığı
+    // ışıklığın iki yanında kasetli tavan
+    for (const sx of [-1, 1]) {
+      for (let k = 0; k <= 3; k++) bx(trim, null, sx * (3.9 + k * 1.37), H - 0.13, 0, 0.14, 0.26, 28, 0, false);
+      for (let zz = -14; zz <= 14; zz += 1.4) bx(trim, null, sx * 5.95, H - 0.13, zz, 4.1, 0.26, 0.14, 0, false);
+    }
+    // kaidelerde büstler
+    const marble = M.marble('#d6cebf');
+    for (const [bx0, bz] of [[-5.6, -5], [5.6, 5]]) {
+      bx(M.wood('#2e1f15'), null, bx0, 0.06, bz, 0.7, 0.12, 0.7);
+      bx(marble, null, bx0, 0.62, bz, 0.5, 1.0, 0.5);
+      bx(marble, null, bx0, 1.15, bz, 0.6, 0.06, 0.6);
+      put(SPH, marble, null, bx0, 1.36, bz, 0.62, 0.34, 0.36);
+      cyl(marble, null, bx0, 1.55, bz, 0.08, 0.18);
+      put(SPH, marble, null, bx0, 1.78, bz, 0.27, 0.34, 0.3);
+      collide(bx0, bz, 0.8, 0.8);
+    }
     for (let k = -10; k <= 10; k++) bx(M.iron('#4a4642'), null, 0, H - 0.02, k, 7, 0.05, 0.05, 0, false);
     for (let k = -3; k <= 3; k++) bx(M.iron('#4a4642'), null, k, H - 0.02, 0, 0.05, 0.05, 20, 0, false);
     for (const s of [-1, 1]) bx(trim, null, s * 3.6, H - 0.15, 0, 0.3, 0.3, 20.4, 0, false);
