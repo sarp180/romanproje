@@ -372,12 +372,22 @@
 
 
   // ---------- Açılış sekansı ----------
-  // Koyu kırmızı ilk ekran; dokununca sarı metinler sağa sola süzülür, ortada cümleler gelir, ekran kararır ve 1. durak açılır.
+  // Koyu kırmızı ilk ekran; dokununca sarı metinler sırayla sağa sola süzülür, ortada cümleler gelir,
+  // ekran kararır ve 1. durak açılır. Her adım bir öncekinin bitmesini bekler: ekranda aynı anda tek metin olur.
   const intro = $('#intro');
   const I = D.introSequence;
+  const EASE = 'cubic-bezier(0.33, 0, 0.2, 1)';
   let introRun = 0;
-  // Atla'ya basılınca bekleyen adımlar iptal olur.
-  const iwait = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === introRun ? res() : rej(new Error('iptal'))), ms));
+  const live = new Set();
+  // Hareket Web Animations ile: sayfanın genel "hareketi azalt" CSS kuralı bunu kapatmaz.
+  // Hareket azaltılmışsa kayma yapılmaz, yalnızca solma kalır; sıra ve süreler aynıdır.
+  function play(el, frames, ms, easing = EASE) {
+    const a = el.animate(frames, { duration: ms, easing, fill: 'forwards' });
+    live.add(a);
+    return a.finished.finally(() => live.delete(a));
+  }
+  const pause = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === introRun ? res() : rej(new Error('iptal'))), ms));
+  const alive = (id) => { if (id !== introRun) throw new Error('iptal'); };
 
   function openIntro() {
     $('#intro-book').textContent = `${D.kitap.ad} · ${D.kitap.yazar}`;
@@ -390,56 +400,83 @@
     if (intro.classList.contains('is-playing')) return;
     const id = ++introRun;
     intro.classList.add('is-playing');
-    const box = $('#intro-drifts'), line = $('#intro-line'), t = I.sure || {};
-    const rows = [0.2, 0.62, 0.38, 0.8, 0.28, 0.54];
+    const t = I.sure || {}, box = $('#intro-drifts'), line = $('#intro-line'), start = $('#intro-start');
+    const rows = [0.36, 0.58, 0.42, 0.54, 0.38, 0.6];
     try {
-      await iwait(reduceMotion ? 100 : 1400, id); // başlık çekilir
+      await play(start, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: reduceMotion ? 'scale(1)' : 'scale(0.97)' }], 900);
+      alive(id);
+      start.hidden = true;
+      await pause(250, id);
+
       for (const [i, k] of (I.kayanlar || []).entries()) {
         const el = document.createElement('p');
-        el.className = `intro-drift is-${k.yon === 'sola' ? 'sola' : 'saga'}`;
+        el.className = 'intro-drift';
         el.style.top = `${rows[i % rows.length] * 100}%`;
-        el.style.animationDuration = `${t.kayan || 7200}ms`;
         el.textContent = k.metin;
-        setTimeout(() => el.remove(), t.kayan || 7200); // hareket azaltılmışsa animasyon olayı gelmez
-        box.append(el);
-        await iwait(t.aralik || 3200, id);
+        box.replaceChildren(el);
+        const d = reduceMotion ? 0 : (k.yon === 'sola' ? -1 : 1) * Math.min(innerWidth * 0.1, 150);
+        const x = (v) => `translate(calc(-50% + ${v}px), -50%)`;
+        await play(el, [
+          { opacity: 0, transform: x(-d), offset: 0 },
+          { opacity: 1, transform: x(-d * 0.4), offset: 0.24 },
+          { opacity: 1, transform: x(d * 0.4), offset: 0.76 },
+          { opacity: 0, transform: x(d), offset: 1 }
+        ], t.kayan || 4400, 'linear');
+        alive(id);
+        el.remove();
+        await pause(200, id);
       }
-      await iwait(Math.max(0, (t.kayan || 7200) - (t.aralik || 3200)), id);
-      for (const [i, c] of (I.ortada || []).entries()) {
-        const last = i === I.ortada.length - 1; // son cümle açılış başlığının harfleriyle döner
+
+      const lines = I.ortada || [];
+      for (const [i, c] of lines.entries()) {
+        const last = i === lines.length - 1; // son cümle açılış başlığının harfleriyle döner
         line.textContent = c;
         line.classList.toggle('is-final', last);
-        line.classList.add('is-in');
-        await iwait((t.cumle || 4200) * (last ? 1.4 : 1), id);
-        line.classList.remove('is-in');
-        await iwait(reduceMotion ? 200 : 1400, id);
+        const y = (v) => `translate(-50%, calc(-50% + ${reduceMotion ? 0 : v}px))`;
+        await play(line, [{ opacity: 0, transform: y(14) }, { opacity: 1, transform: y(0) }], 1000);
+        alive(id);
+        await pause((t.cumle || 2400) * (last ? 1.5 : 1), id);
+        await play(line, [{ opacity: 1, transform: y(0) }, { opacity: 0, transform: y(-8) }], last ? 1300 : 800);
+        alive(id);
+        await pause(200, id);
       }
-      await finishIntro(id, 2600);
+      await finishIntro(id, 1600);
     } catch { /* atlandı */ }
   }
 
-  // Kararma, ardında harita ve 1. durak hazırlanır, siyah perde açılır.
+  // Kararma; arkada harita ve 1. durak hazırlanır, sonra siyah perde açılır.
   async function finishIntro(id, dark) {
-    intro.classList.add('is-black');
-    await iwait(reduceMotion ? 50 : dark, id);
+    intro.dataset.closing = '';
+    await play($('.intro-veil', intro), [{ opacity: 0 }, { opacity: 1 }], dark, 'ease-in-out');
+    alive(id);
     go(1, { initial: true });
     intro.classList.add('is-leaving');
-    await iwait(reduceMotion ? 50 : 1400, id);
+    await pause(120, id);
+    await play(intro, [{ opacity: 1 }, { opacity: 0 }], 1100, 'ease-out');
+    alive(id);
     intro.close();
+    intro.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     intro.className = 'intro';
-    $('#intro-drifts').innerHTML = '';
+    delete intro.dataset.closing;
+    $('#intro-start').hidden = false;
+    $('#intro-drifts').replaceChildren();
+    $('#intro-line').textContent = '';
     $('#story').focus({ preventScroll: true });
   }
 
   function skipIntro() {
+    if ('closing' in intro.dataset) return;
     const id = ++introRun;
-    finishIntro(id, 900).catch(() => {});
+    live.forEach((a) => a.cancel());
+    $('#intro-drifts').replaceChildren();
+    $('#intro-line').textContent = '';
+    finishIntro(id, 700).catch(() => {});
   }
 
   $('#intro-go').addEventListener('click', playIntro);
   intro.addEventListener('click', (e) => { if (!e.target.closest('.intro-skip')) playIntro(); });
   $('#intro-skip').addEventListener('click', skipIntro);
-  intro.addEventListener('cancel', (e) => { e.preventDefault(); if (!intro.classList.contains('is-leaving')) skipIntro(); });
+  intro.addEventListener('cancel', (e) => { e.preventDefault(); skipIntro(); });
 
   // ---------- Sergi posteri ----------
   const poster = $('#poster');

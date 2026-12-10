@@ -59,7 +59,7 @@ window.STORYMAP = {
    *  baslik  : koyu kırmızı ilk ekrandaki büyük yazı.
    *  kayanlar: sağa ya da sola süzülerek geçen sarı metinler. yon: "saga" | "sola"
    *  ortada  : ekranın ortasında sırayla gelen cümleler; sonuncusundan sonra ekran kararır ve 1. durak açılır.
-   *  sure    : kayan metnin ekranda kalma süresi, iki kayan metin arası ve bir orta cümlenin süresi (ms). */
+   *  sure    : bir kayan metnin geçiş süresi ve bir orta cümlenin tam görünür kaldığı süre (ms). Metinler hep sırayla, tek tek gelir. */
   introSequence: {
     baslik: "Okuduğunu Yaşamaya Var Mısın?",
     kayanlar: [
@@ -78,7 +78,7 @@ window.STORYMAP = {
       "Defter açılıyor; mekânlar hafızanda yeniden yaşamaya başlıyor.",
       "Okuduğunu Yaşamaya Var Mısın?"
     ],
-    sure: { kayan: 7200, aralik: 3200, cumle: 4200 }
+    sure: { kayan: 4000, cumle: 2000 }
   },
 
   duraklar: [
