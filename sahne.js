@@ -39,7 +39,7 @@ export async function openScene(stop, ctx) {
 function setup() {
   const canvas = $('#period-canvas');
   const small = innerWidth < 760;
-  renderer = new T.WebGLRenderer({ canvas, antialias: true });
+  renderer = new T.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -142,6 +142,7 @@ function loop() {
   raf = requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
   move(dt);
+  syncWorld(S.world, false);
   camera.position.copy(S.pos);
   if (S.motion && S.q) camera.quaternion.copy(S.q);
   else {
@@ -293,6 +294,7 @@ async function showPoint(i, animate) {
   S.i = i;
   S.pos.set(W.start[0], EYE, W.start[1]);
   S.yaw = W.start[2]; S.pitch = 0; S.vyaw = 0;
+  syncWorld(W, true);
   $('#period-sub').textContent = `${p.ad} · ${S.stop.zaman} · ${i + 1}/${pts.length}. bakış noktası`;
   closeCard(false);
   buildSpots(p, W);
@@ -560,7 +562,7 @@ function indoorEnv(o = {}) {
 }
 function lights() {
   const e = G.env, [sx, sz] = G.start, g = G.group;
-  const span = G.shadowSpan || 70, c = G.shadowAt || [sx, sz];
+  const span = e.indoor ? G.shadowSpan || 20 : Math.min(G.shadowSpan || 70, 50), c = G.shadowAt || [sx, sz];
   const hemi = e.kind === 'day' ? new T.HemisphereLight('#e3e8ee', '#8c7a5c', 0.8)
     : e.kind === 'night' ? new T.HemisphereLight('#2b3350', '#1a130e', 0.28)
       : new T.HemisphereLight('#f3e6d0', '#4a3828', G.hemi ?? 0.7);
@@ -575,11 +577,35 @@ function lights() {
   sun.shadow.mapSize.set(innerWidth < 760 ? 1024 : 2048, innerWidth < 760 ? 1024 : 2048);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
   g.add(sun, sun.target);
-  // en yakın lambalar gerçek ışık kaynağı olur; diğerleri yalnızca parlar
-  G.lamps.sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz))
-    .slice(0, G.maxLamps ?? 8)
-    .forEach((l) => { const pl = new T.PointLight(l.c || '#ffc985', l.i ?? 30, l.d ?? 24, 1.6); pl.position.copy(l); g.add(pl); });
+  G.sunL = sun; G.span = span; G.follow = !e.indoor;
+  // Sabit sayıda nokta ışık; yürüdükçe en yakın lambalara taşınır (sayı değişmez, gölgelendirici yeniden derlenmez).
+  G.pool = Array.from({ length: Math.min(G.lamps.length, G.maxLamps ?? 8) }, () => { const pl = new T.PointLight('#ffc985', 0, 24, 1.6); g.add(pl); return pl; });
+  assignLamps(G, sx, sz);
+  if (G.follow) aimShadow(G, sx, sz);
   for (const L of G.lights) g.add(L);
+}
+function assignLamps(W, x, z) {
+  W.poolAt = [x, z];
+  [...W.lamps].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+    .slice(0, W.pool.length)
+    .forEach((l, i) => { const pl = W.pool[i]; pl.color.set(l.c || '#ffc985'); pl.intensity = l.i ?? 30; pl.distance = l.d ?? 24; pl.position.copy(l); });
+}
+// Güneş gölgesini oyuncunun çevresine taşır; merkez gölge dokusunun piksel ızgarasına oturtulur ki gölge kenarları kaymasın.
+function aimShadow(W, x, z) {
+  const sun = W.sunL, dir = W.env.sun, texel = (2 * W.span) / sun.shadow.mapSize.x;
+  const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(dir, V(0, 0, 0), UP));
+  const c = V(x, 0, z).applyQuaternion(q.clone().invert());
+  c.x = Math.round(c.x / texel) * texel; c.y = Math.round(c.y / texel) * texel;
+  c.applyQuaternion(q);
+  sun.target.position.copy(c); sun.position.copy(c).addScaledVector(dir, 150);
+  sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
+  W.shadowC = [x, z];
+  renderer.shadowMap.needsUpdate = true;
+}
+function syncWorld(W, force) {
+  const x = S.pos.x, z = S.pos.z;
+  if (W.pool.length && (force || Math.hypot(x - W.poolAt[0], z - W.poolAt[1]) > 2.5)) assignLamps(W, x, z);
+  if (W.follow && (force || Math.hypot(x - W.shadowC[0], z - W.shadowC[1]) > W.span * 0.25)) aimShadow(W, x, z);
 }
 
 // ---------- Prosedürel dokular ----------
@@ -601,11 +627,26 @@ function tx(name) {
   TEX.set(name, t);
   return t;
 }
+// Yumuşatılmış kopya (kenarları döşenerek bulanıklaştırılır ki tekrar ederken dikiş oluşmasın).
+function soft(name) {
+  const key = 's:' + name;
+  if (TEX.has(key)) return TEX.get(key);
+  const src = tx(name).image, n = src.width, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  g.filter = `blur(${(n / 512) * 1.4}px)`;
+  for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) g.drawImage(src, ox, oy);
+  const t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.anisotropy = maxAniso;
+  TEX.set(key, t);
+  return t;
+}
 // Pürüzlülük haritası: dokunun açık yerleri daha parlak, koyu derz ve kir daha mat olur.
 function rough(name, lo, hi) {
   const key = `r:${name}:${lo}:${hi}`;
   if (TEX.has(key)) return TEX.get(key);
-  const src = tx(name).image, c = document.createElement('canvas');
+  const src = soft(name).image, c = document.createElement('canvas');
   c.width = src.width; c.height = src.height;
   const g = c.getContext('2d');
   g.drawImage(src, 0, 0);
@@ -1034,7 +1075,7 @@ const MAT = new Map();
 const mat = (key, make) => (MAT.has(key) ? MAT.get(key) : (MAT.set(key, make()), MAT.get(key)));
 const std = (o) => new T.MeshStandardMaterial({ roughness: 0.88, metalness: 0, ...o });
 const texd = (name, color, o = {}) => mat(name + color + JSON.stringify(o), () => std({
-  map: tx(name), bumpMap: tx(name), bumpScale: o.bump ?? 1.2,
+  map: tx(name), bumpMap: soft(name), bumpScale: (o.bump ?? 1.2) * 0.75,
   roughnessMap: rough(name, ...(o.rough || [0.62, 1])), roughness: 1, color, ...o.extra
 }));
 const decal = (name) => mat(name, () => std({ map: tx(name), transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 1 }));
@@ -1145,6 +1186,15 @@ function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
     put(BOX, trim, Ff, u - ww / 4 - 0.08, v + wh + 0.32, z0 + 0.09, ww / 2 + 0.5, 0.12, 0.18, 0, 0, 0.32);
     put(BOX, trim, Ff, u + ww / 4 + 0.08, v + wh + 0.32, z0 + 0.09, ww / 2 + 0.5, 0.12, 0.18, 0, 0, -0.32);
   } else if (!o.arch && !o.pointed) bx(trim, Ff, u, v + wh + 0.2, z0 + 0.07, ww + 0.42, 0.22, 0.14); // lento
+  if (o.flowers && v > 2 && G.r() < 0.35) { // pencere önünde sardunya saksısı
+    bx(M.wood('#6b4a30'), Ff, u, v - 0.02, z0 + 0.28, ww * 0.9, 0.2, 0.22);
+    const bc = ['#b3261e', '#d4506a', '#c8402c', '#f0e6dc'][(G.r() * 4) | 0];
+    for (let k = 0; k < 7; k++) {
+      const bu = u - ww * 0.4 + (k / 6) * ww * 0.8;
+      put(SPH, M.leaf('#a8b880'), Ff, bu, v + 0.14, z0 + 0.3, 0.26, 0.2, 0.24, 0, 0, 0, false);
+      if (k % 2 === 0) put(SPH, M.paint(bc), Ff, bu + 0.04, v + 0.26, z0 + 0.34, 0.13, 0.12, 0.13, 0, 0, 0, false);
+    }
+  }
   if (o.shutters) for (const s of [-1, 1]) {
     bx(M.panjur(o.shutters), Ff, u + s * (ww / 2 + t + ww * 0.25), v + wh / 2, z0 + 0.05, ww * 0.48, wh, 0.05);
     for (const y of [0.15, 0.85]) bx(M.iron(), Ff, u + s * (ww / 2 + t + 0.04), v + wh * y, z0 + 0.08, 0.1, 0.04, 0.03, 0, false); // menteşe
@@ -1209,6 +1259,12 @@ function building(o) {
   }
   for (let f = 1; f < floors; f++) bx(trim, F, 0, f * fh + 0.02, 0, w + 0.08, 0.16, d + 0.08);
   for (const face of o.faces || ['front']) facade(F, face, w, d, fh, floors, o, h);
+  if (o.roof !== 'flat' && o.roof !== 'none') for (const s of [-1, 1]) { // yağmur iniş boruları
+    const pm = M.iron('#6a655d');
+    cyl(pm, F, s * (w / 2 - 0.16), h / 2, d / 2 + 0.1, 0.055, h, CYL6);
+    for (let y = 1.2; y < h; y += 2) bx(pm, F, s * (w / 2 - 0.16), y, d / 2 + 0.05, 0.16, 0.04, 0.1, 0, false);
+    put(CONE, pm, F, s * (w / 2 - 0.16), h - 0.1, d / 2 + 0.1, 0.22, 0.25, 0.22, PI, 0, 0, false);
+  }
   roof(F, w, d, h, o, wall);
   collide(x, z, w, d, ry);
 }
@@ -1234,7 +1290,7 @@ function facade(F, face, w, d, fh, floors, o, h) {
       const v = f * fh + (ground ? Math.max(fh * 0.3, (o.plinth ?? 0.9) + 0.3) : fh * 0.24);
       const balc = !ground && o.balcony?.includes(f) && (i === mid || (n > 4 && (i === 1 || i === n - 2)));
       windowAt(Ff, u, balc ? f * fh + 0.12 : v, ww, balc ? wh + (v - f * fh) - 0.12 : wh, {
-        arch: (o.arch && ground) || o.archAll, pointed: o.pointed && f < 2, pediment: o.pediment === f, shutters: o.shutters, frame: o.frameColor, trim: o.trim
+        arch: (o.arch && ground) || o.archAll, pointed: o.pointed && f < 2, pediment: o.pediment === f, shutters: o.shutters, frame: o.frameColor, trim: o.trim, flowers: o.flowers
       });
       if (balc) balconyAt(Ff, u, f * fh + 0.05, Math.min(bw * 0.8, 2.6));
     }
@@ -1321,9 +1377,9 @@ function tree(x, z, s = 1, kind = 'yaprak') {
     for (const a of [0.8, 2.9, 4.8]) put(CYL, bark, null, x + Math.cos(a) * 0.5 * s, th + 0.5 * s, z + Math.sin(a) * 0.5 * s, tr, 1.4 * s, tr, Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
   }
   const cy = kind === 'zeytin' ? th + 0.9 * s : th + 1.8 * s;
-  const n = kind === 'zeytin' ? 5 : 6, R = kind === 'zeytin' ? 1.3 : 1.6;
+  const n = kind === 'zeytin' ? 8 : 10, R = kind === 'zeytin' ? 1.05 : 1.3;
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * PI * 2 + r(), rr = (k ? 0.9 : 0) * s, sc = (R + r() * 0.7) * s * (k ? 1 : 1.3);
+    const a = (k / n) * PI * 2 + r(), rr = (k ? 0.7 + r() * 0.7 : 0) * s, sc = (R + r() * 0.6) * s * (k ? 1 : 1.4);
     const flat = kind === 'zeytin' ? 0.6 : 0.85;
     put(CROWNS[(r() * 3) | 0], leaf, null, x + Math.cos(a) * rr, cy + (r() - 0.3) * s * 0.9, z + Math.sin(a) * rr, sc * 1.7, sc * 1.7 * flat, sc * 1.7, 0, r() * 6, 0);
   }
@@ -1461,7 +1517,7 @@ function poles(x, z0, z1, step = 26) {
     collide(x, z, 0.35, 0.35);
     zs.push(z);
   }
-  for (let i = 1; i < zs.length; i++) for (const dx of [-0.75, -0.25, 0.25, 0.75]) bx(M.iron('#222222'), null, x + dx, 7.72, (zs[i - 1] + zs[i]) / 2, 0.015, 0.015, step, 0, false);
+  for (let i = 1; i < zs.length; i++) for (const dx of [-0.75, -0.25, 0.25, 0.75]) bx(M.iron('#222222'), null, x + dx, 7.72, (zs[i - 1] + zs[i]) / 2, 0.035, 0.035, step, 0, false);
 }
 // Taş bahçe duvarı; kiremit örtülü, isteğe bağlı ahşap kapılı.
 function gardenWall(x, z, len, ry, gate) {
@@ -1514,6 +1570,151 @@ function siegessaule(cx, cz) {
   put(TORUS, gold, null, cx + 1.45, 52.3, cz, 1.0, 1.0, 1.0, PI / 2, 0, 0);
   collide(cx, cz, 13, 13);
 }
+// Çim ve ot öbekleri (duvar dipleri, kaldırım kenarları).
+function tufts(x0, x1, z0, z1, n) {
+  const r = G.r, m = M.leaf(G.night ? '#8a9670' : '#a9b37c');
+  for (let i = 0; i < n; i++) {
+    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
+    for (let k = 0; k < 6; k++) { const hh = 0.14 + r() * 0.22; put(CONE, m, null, x + (r() - 0.5) * 0.22, hh / 2, z + (r() - 0.5) * 0.22, 0.05 + r() * 0.04, hh, 0.05 + r() * 0.04, (r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7, false); }
+  }
+}
+// Parkta yere düşmüş yapraklar.
+function leaves(x0, x1, z0, z1, n) {
+  const r = G.r, cols = ['#b08a4a', '#9a7a3a', '#c2a060', '#8a6a3a'];
+  for (let i = 0; i < n; i++) put(BOX, M.paint(cols[i % 4]), null, x0 + r() * (x1 - x0), 0.035, z0 + r() * (z1 - z0), 0.12, 0.005, 0.08, 0, r() * 6, 0, false);
+}
+// Taş bordürlü çiçek tarhı.
+function flowerBed(x, z, w, l) {
+  const r = G.r;
+  slab(M.stone('#cfc4ad'), w + 0.3, 0.3, l + 0.3, x, 0.15, z, 2, { cast: false });
+  slab(M.dirt('#8a6a48'), w, 0.32, l, x, 0.16, z, 2, { cast: false });
+  const cols = ['#b3261e', '#e0b040', '#d4506a', '#f0e6dc'];
+  for (let i = 0; i < w * l * 4; i++) {
+    const fx = x + (r() - 0.5) * w * 0.9, fz = z + (r() - 0.5) * l * 0.9;
+    put(SPH, M.leaf('#9aa86a'), null, fx, 0.4, fz, 0.32, 0.24, 0.32, 0, 0, 0, false);
+    if (r() < 0.6) put(SPH, M.paint(cols[(r() * 4) | 0]), null, fx + 0.05, 0.52, fz, 0.12, 0.1, 0.12, 0, 0, 0, false);
+  }
+  collide(x, z, w + 0.3, l + 0.3);
+}
+// Gazete ve tütün kulübesi: sekizgen gövde, ilan kaplı, sivri çatı.
+function kiosk(x, z, ry = 0) {
+  const F = frameAt(x, 0, z, ry), green = M.paint('#3a4a3c');
+  put(CYL, green, F, 0, 0.5, 0, 2.2, 1.0, 2.2);
+  put(CYL, M.affiche(), F, 0, 1.7, 0, 2.1, 1.4, 2.1);
+  put(CYL, green, F, 0, 2.5, 0, 2.4, 0.2, 2.4);
+  put(CONE, green, F, 0, 3.05, 0, 2.7, 0.9, 2.7);
+  put(SPH, M.gold(), F, 0, 3.6, 0, 0.18, 0.18, 0.18);
+  bx(M.vitrin(), F, 0, 1.5, 1.06, 1.0, 0.7, 0.04, 0, false);
+  bx(M.wood('#7a5a3c'), F, 0, 1.12, 1.2, 1.3, 0.06, 0.35);
+  for (let k = 0; k < 6; k++) bx(M.paint(['#efe6d0', '#e8dcc0'][k % 2]), F, -0.5 + k * 0.2, 1.17, 1.22, 0.17, 0.02, 0.24, 0, false); // gazeteler
+  collide(x, z, 2.4, 2.4);
+}
+// Pişmiş toprak saksı, içinde çalı.
+function saksi(x, z, s = 1) {
+  put(CYL, M.brick('#d08a64'), null, x, 0.28 * s, z, 0.5 * s, 0.56 * s, 0.5 * s);
+  put(CYL, M.brick('#c07a54'), null, x, 0.58 * s, z, 0.58 * s, 0.06 * s, 0.58 * s);
+  put(CROWNS[(G.r() * 3) | 0], M.leaf('#a3ae7c'), null, x, 0.85 * s, z, 0.7 * s, 0.6 * s, 0.7 * s);
+  if (G.r() < 0.6) for (let k = 0; k < 4; k++) put(SPH, M.paint('#b3261e'), null, x + (G.r() - 0.5) * 0.4 * s, 1.0 * s, z + (G.r() - 0.5) * 0.4 * s, 0.1, 0.08, 0.1, 0, 0, 0, false);
+  collide(x, z, 0.6 * s, 0.6 * s);
+}
+// Toprak küp.
+function kup(x, z) {
+  put(SPH, M.brick('#c88660'), null, x, 0.45, z, 0.7, 0.85, 0.7);
+  put(CYL, M.brick('#b8765a'), null, x, 0.88, z, 0.36, 0.14, 0.36);
+  collide(x, z, 0.7, 0.7);
+}
+// Duvar dibine istiflenmiş odun.
+function odun(x, z, ry) {
+  const F = frameAt(x, 0, z, ry), r = G.r;
+  for (let row = 0; row < 4; row++) for (let k = 0; k < 7 - row; k++) put(CYL, M.bark('#c8b49a'), F, -0.9 + k * 0.26 + row * 0.13, 0.12 + row * 0.22, 0, 0.24, 0.9 + r() * 0.2, 0.24, PI / 2, 0, 0);
+  collide(x, z, 1, 2, ry);
+}
+// Bahçe kapısı üstünde asma çardağı.
+function asma(x, z, ry, w) {
+  const F = frameAt(x, 0, z, ry), wood = M.wood('#6b4a30');
+  for (const s of [-1, 1]) bx(wood, F, s * w * 0.6, 1.5, 1.2, 0.1, 3.0, 0.1);
+  for (let k = -1; k <= 1; k++) bx(wood, F, k * w * 0.4, 3.0, 0.6, 0.08, 0.08, 1.6);
+  for (let k = 0; k < 6; k++) put(CROWNS[k % 3], M.leaf('#a6b47a'), F, (G.r() - 0.5) * w * 1.4, 3.1 + G.r() * 0.3, 0.2 + G.r() * 1.0, 1.0, 0.45, 0.9);
+  for (let k = 0; k < 4; k++) put(SPH, M.paint('#5a3a5a'), F, (G.r() - 0.5) * w, 2.75, 0.5 + G.r() * 0.8, 0.14, 0.26, 0.14, 0, 0, 0, false); // üzüm salkımı
+}
+// Duvara yaslanmış bisiklet.
+function bisiklet(x, z, ry) {
+  const F = frameAt(x, 0, z, ry + PI / 2), iron = M.iron('#2a2826');
+  for (const s of [-0.55, 0.55]) put(TORUS, iron, F, s, 0.35, 0, 0.7, 0.7, 0.35, 0, 0, 0, false);
+  put(BOX, iron, F, -0.15, 0.55, 0, 0.75, 0.04, 0.04, 0, 0, 0.5, false);
+  put(BOX, iron, F, 0.2, 0.6, 0, 0.75, 0.04, 0.04, 0, 0, -0.4, false);
+  bx(iron, F, -0.15, 0.62, 0, 0.04, 0.5, 0.04, 0, false);
+  bx(iron, F, 0.45, 0.72, 0, 0.04, 0.6, 0.04, 0, false);
+  bx(M.leather('#4a3020'), F, -0.18, 0.88, 0, 0.22, 0.05, 0.12, 0, false);
+  bx(iron, F, 0.45, 1.02, 0, 0.04, 0.04, 0.5, 0, false);
+  collide(x, z, 0.5, 1.4, ry);
+}
+function hydrant(x, z) {
+  const m = M.paint('#7a2a20');
+  cyl(m, null, x, 0.4, z, 0.12, 0.8); put(HEMI, m, null, x, 0.8, z, 0.26, 0.2, 0.26);
+  put(CYL, m, null, x, 0.55, z, 0.1, 0.4, 0.1, 0, 0, PI / 2);
+  collide(x, z, 0.3, 0.3);
+}
+// Kaldırımda kahve masası ve iki sandalye.
+function cafeTable(x, z) {
+  const iron = M.iron();
+  cyl(iron, null, x, 0.37, z, 0.04, 0.74, CYL6); cyl(M.marble(), null, x, 0.76, z, 0.36, 0.03);
+  cyl(M.glass(), null, x + 0.1, 0.83, z, 0.04, 0.1);
+  for (const s of [-1, 1]) {
+    const CF = frameAt(x, 0, z + s * 0.6, s > 0 ? 0 : PI);
+    put(CYL, M.wood('#3a2416'), CF, 0, 0.46, 0, 0.4, 0.04, 0.4);
+    for (const [qx, qz] of [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]]) bx(iron, CF, qx, 0.23, qz, 0.03, 0.46, 0.03);
+    bx(M.wood('#3a2416'), CF, 0, 0.72, 0.19, 0.36, 0.45, 0.03);
+  }
+  collide(x, z, 0.9, 1.7);
+}
+// Kabare masasında bardaklar, şişe, kül tablası.
+function tableSet(x, z) {
+  const r = G.r, gl = mat('kadeh', () => std({ color: '#e8eef0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.45, envMapIntensity: 2 }));
+  for (let k = 0; k < 2 + ((r() * 2) | 0); k++) {
+    const a = r() * PI * 2, gx = x + Math.cos(a) * 0.28, gz = z + Math.sin(a) * 0.28;
+    put(CYL, gl, null, gx, 0.85, gz, 0.07, 0.14, 0.07, 0, 0, 0, false);
+    put(CYL, M.paint('#b8862e'), null, gx, 0.82, gz, 0.06, 0.07, 0.06, 0, 0, 0, false);
+  }
+  if (r() < 0.5) put(CYL6, mat('bottle1', () => std({ color: '#6b3a1e', roughness: 0.12, metalness: 0.3 })), null, x - 0.2, 0.93, z + 0.1, 0.08, 0.3, 0.08, 0, 0, 0, false);
+  put(CYL, M.gold(), null, x + 0.22, 0.79, z - 0.15, 0.14, 0.02, 0.14, 0, 0, 0, false);
+}
+// Ayaklı portmanto, üstünde palto ve şapka.
+function vestiyer(x, z) {
+  const w = M.wood('#3a2416');
+  cyl(w, null, x, 0.9, z, 0.03, 1.8, CYL6);
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * PI * 2; put(BOX, w, null, x + Math.cos(a) * 0.18, 0.12, z + Math.sin(a) * 0.18, 0.4, 0.04, 0.04, 0, -a, 0.3); }
+  put(CYL, M.velvet('#2a2a30'), null, x + 0.12, 1.2, z, 0.34, 0.9, 0.22, 0, 0, 0.08);
+  put(CYL, M.velvet('#4a3a2a'), null, x, 1.84, z, 0.3, 0.1, 0.3); put(CYL, M.velvet('#4a3a2a'), null, x, 1.92, z, 0.2, 0.14, 0.2);
+  collide(x, z, 0.5, 0.5);
+}
+// Galeri girişinde katalog kürsüsü.
+function kursu(x, z, ry) {
+  const F = frameAt(x, 0, z, ry), w = M.wood('#5a3a24');
+  bx(w, F, 0, 0.5, 0, 0.5, 1.0, 0.4);
+  put(BOX, w, F, 0, 1.1, 0, 0.6, 0.04, 0.5, 0.35, 0, 0);
+  put(BOX, M.paint('#efe6d4'), F, 0, 1.13, 0, 0.42, 0.01, 0.3, 0.35, 0, 0, false);
+  collide(x, z, 0.7, 0.6, ry);
+}
+function bekciSandalye(x, z, ry) {
+  const F = frameAt(x, 0, z, ry), w = M.wood('#4a2e1a');
+  bx(M.velvet('#7a2e26'), F, 0, 0.46, 0, 0.45, 0.06, 0.45);
+  for (const [qx, qz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) bx(w, F, qx, 0.22, qz, 0.04, 0.44, 0.04);
+  bx(w, F, 0, 0.8, -0.21, 0.45, 0.6, 0.04);
+  collide(x, z, 0.6, 0.6, ry);
+}
+// Peronda bagaj el arabası.
+function yukArabasi(x, z, ry) {
+  const F = frameAt(x, 0, z, ry), wood = M.wood('#7a5a3c'), iron = M.iron();
+  bx(wood, F, 0, 0.5, 0, 1.1, 0.08, 2.2);
+  for (const s of [-1, 1]) put(CYL, iron, F, s * 0.5, 0.25, 0.6, 0.5, 0.08, 0.5, 0, 0, PI / 2);
+  for (const s of [-1, 1]) bx(iron, F, s * 0.5, 0.3, -0.8, 0.05, 0.5, 0.05);
+  bx(iron, F, 0, 1.0, -1.15, 1.0, 0.05, 0.05); for (const s of [-1, 1]) bx(iron, F, s * 0.5, 0.75, -1.12, 0.05, 0.55, 0.05);
+  bavul(x, 0.54, z - 0.4, ry, 0.8, 0.45, 0.3, '#d8c0a0');
+  bavul(x, 0.54, z + 0.45, ry + 0.1, 0.7, 0.4, 0.28, '#c8a888');
+  bavul(x, 0.98, z, ry - 0.1, 0.6, 0.32, 0.22, '#e8d2b4');
+  collide(x, z, 1.4, 2.6, ry);
+}
 // Deri bavul: kayışlar, tutamak, pirinç köşeler.
 function bavul(x, y, z, ry, w, h, d, c) {
   const F = frameAt(x, y, z, ry);
@@ -1565,7 +1766,7 @@ const BUILD = {
     // güney: eski şehrin alçak evleri, arkada kale tepesi
     for (let k = 0; k < 7; k++) {
       const hx = -54 + k * 17 + r() * 4;
-      building({ x: hx, z: 52 + r() * 6, w: 10 + r() * 4, d: 9, h: 6.5, ry: PI, floors: 2, color: ['#efe6d3', '#e8d6b6', '#e2cfae'][k % 3], stoneGround: true, roof: 'hip', eave: 0.7, cumba: k % 2 === 0, cumbaWood: true, shutters: '#7a5a3c', bay: 3, chimneys: 1 });
+      building({ x: hx, z: 52 + r() * 6, w: 10 + r() * 4, d: 9, h: 6.5, ry: PI, floors: 2, color: ['#efe6d3', '#e8d6b6', '#e2cfae'][k % 3], stoneGround: true, flowers: true, roof: 'hip', eave: 0.7, cumba: k % 2 === 0, cumbaWood: true, shutters: '#7a5a3c', bay: 3, chimneys: 1 });
     }
     hill(-30, 230, 150, 60, '#c2b083');
     hill(60, 260, 110, 38, '#bba97c');
@@ -1589,6 +1790,11 @@ const BUILD = {
     for (let k = -2; k <= 2; k++) { sapling(k * 12, 30.2); sapling(k * 12 + 6, -30.2); }
     for (const zz of [-24, -12, 12, 24]) { sapling(-30.2, zz); sapling(30.2, zz); }
     poles(-36, 48, -52); poles(36, 48, -52);
+    for (const [fx, fz] of [[-7.5, -4], [7.5, -4]]) flowerBed(fx, fz, 2.2, 8); // anıtın iki yanında çiçek tarhı
+    kiosk(-24, 20, 0.6); kiosk(24, -22, -0.4);
+    for (const [bx0, bz0, br] of [[-14, 12, 0], [14, 12, 0], [-14, -20, PI], [14, -20, PI]]) bench(bx0, bz0, br);
+    for (const [px, pz] of [[-3.5, -40], [3.5, -40], [-20, -40.5], [20, -40.5]]) saksi(px, pz, 1.1);
+    tufts(-31, 31, 30.6, 31, 40); tufts(-31, 31, -31, -30.6, 40);
     G.anchors = { kale: V(-30, 70, 230), han: V(0, 9, -40.6), cadde: V(38, 0.2, 0) };
     G.start = [0, 22, 0];
     G.bounds = [-40, 44, -39, 44];
@@ -1610,16 +1816,24 @@ const BUILD = {
       let zz = 54, k = 0;
       while (zz > -34) {
         const w = 8.5 + r() * 2.5, d = 8, zc = zz - w / 2;
-        building({ x: s * (2.8 + d / 2), z: zc, w, d, h: 6.4, ry: -s * PI / 2, floors: 2, color: cols[k % 4], stoneGround: true, stoneColor: '#ffffff', roof: 'hip', eave: 0.85, roofH: 2.2, brackets: true, cumba: (k + (s > 0)) % 2 === 0, cumbaWood: true, shutters: shut[(k + (s > 0 ? 2 : 0)) % 4], bay: 2.9, winW: 0.9, winH: 0.62, chimneys: 1, trim: '#f3ede0', doorColor: '#5e3c22', frameColor: '#e9e2d2' });
+        building({ x: s * (2.8 + d / 2), z: zc, w, d, h: 6.4, ry: -s * PI / 2, floors: 2, color: cols[k % 4], stoneGround: true, stoneColor: '#ffffff', roof: 'hip', eave: 0.85, roofH: 2.2, brackets: true, cumba: (k + (s > 0)) % 2 === 0, cumbaWood: true, shutters: shut[(k + (s > 0 ? 2 : 0)) % 4], flowers: true, bay: 2.9, winW: 0.9, winH: 0.62, chimneys: 1, trim: '#f3ede0', doorColor: '#5e3c22', frameColor: '#e9e2d2' });
         zz -= w; k++;
         if (zz > -28) {
           const gw = 3 + r() * 2.5, gz = zz - gw / 2;
-          gardenWall(s * 3.1, gz, gw, -s * PI / 2, r() < 0.6);
+          const gate = r() < 0.6;
+          gardenWall(s * 3.1, gz, gw, -s * PI / 2, gate);
+          if (gate && r() < 0.6) asma(s * 3.1, gz, -s * PI / 2, 1.3); // kapı üstüne sarkan asma
           tree(s * 7.2, gz, 0.75 + r() * 0.3, r() < 0.5 ? 'zeytin' : 'yaprak');
           zz -= gw;
         }
       }
     }
+    for (let zz = 50; zz > -30; zz -= 9 + r() * 6) { // kapı önlerinde küp, saksı, odun yığını
+      const s = r() < 0.5 ? -1 : 1, kk = r();
+      if (kk < 0.4) kup(s * 2.45, zz); else if (kk < 0.75) saksi(s * 2.45, zz, 0.8); else odun(s * 2.3, zz, PI / 2);
+    }
+    for (const s of [-1, 1]) tufts(s * 2.45, s * 2.75, -34, 56, 90);
+    tufts(-0.3, 0.3, -34, 56, 25);
     mosque(0, -72, 0, 0.85);
     tree(-10, -46, 1.9, 'cinar');
     bench(-10, -42.5, PI);
@@ -1651,6 +1865,9 @@ const BUILD = {
     for (let k = 0; k < 150; k++) tree((r() < 0.5 ? -1 : 1) * (17 + r() * 110), 70 - r() * 220, 1 + r() * 0.6);
     for (let zz = 40; zz > -120; zz -= 20) { bench(-7.2, zz, PI / 2); bench(7.2, zz - 10, -PI / 2); lamp(-7.3, zz - 10); lamp(7.3, zz); }
     siegessaule(0, -152);
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * PI * 2; flowerBed(Math.cos(a) * 21, -152 + Math.sin(a) * 21, 1.4, 5); }
+    for (const s of [-1, 1]) tufts(s * 7.25, s * 7.6, -122, 56, 120);
+    leaves(-7, 7, -122, 56, 260);
     const rs = M.stone('#cbbb9b'); // Reichstag
     slab(rs, 136, 26, 78, 0, 13, -262, 4);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) slab(rs, 16, 36, 16, sx * 60, 18, -262 + sz * 31, 4);
@@ -1677,12 +1894,16 @@ const BUILD = {
       let zz = 200;
       while (zz > -200) {
         const w = 14 + r() * 6, zc = zz - w / 2;
-        if (!(zc < -70 && zc > -92)) building({ x: s * 20, z: zc, w, d: 14, h: 15 + r() * 2.2, ry: -s * PI / 2, floors: 4, color: cols[(r() * cols.length) | 0], trim: '#efe6d4', roof: 'mansard', shops: true, signs: DE, rustic: true, pilasters: true, consoles: true, balcony: [1, 2], pediment: 1, bay: 3.1, plinth: 0, chimneys: 2 });
+        if (!(zc < -70 && zc > -92)) building({ faces: Math.abs(zc + 81) < 24 ? ['front', 'left', 'right'] : ['front'], x: s * 20, z: zc, w, d: 14, h: 15 + r() * 2.2, ry: -s * PI / 2, floors: 4, color: cols[(r() * cols.length) | 0], trim: '#efe6d4', roof: 'mansard', shops: true, signs: DE, flowers: true, rustic: true, pilasters: true, consoles: true, balcony: [1, 2], pediment: 1, bay: 3.1, plinth: 0, chimneys: 2 });
         zz -= w;
       }
     }
     for (const s of [-1, 1]) for (let zz = 186; zz > -196; zz -= 13) if (!(zz < -68 && zz > -94) && !(s > 0 && Math.abs(zz + 10) < 4)) tree(s * 11.4, zz, 0.95 + r() * 0.2);
     for (let zz = 190; zz > -200; zz -= 18) { lamp(-7.4, zz, { h: 5 }); lamp(7.4, zz - 9, { h: 5 }); }
+    for (const s of [-1, 1]) for (let zz = 186; zz > -196; zz -= 13) if (!(zz < -68 && zz > -94) && !(s > 0 && Math.abs(zz + 10) < 4)) put(TORUS, M.iron(), null, s * 11.4, 0.08, zz, 1.4, 1.4, 1.4, PI / 2, 0, 0, false); // ağaç dibi ızgarası
+    for (let zz = 170; zz > -190; zz -= 37) { bisiklet(-12.35, zz, 0.1); hydrant(7.6, zz - 18); }
+    if (!G.night) for (const zz of [22, 25.5]) cafeTable(-10.6, zz);
+    kiosk(9.6, 36, -PI / 2);
     const lx = 9.8, lz = -10; // ilan sütunu
     cyl(M.paint('#2f3a33'), null, lx, 0.25, lz, 0.82, 0.5);
     put(CYL, M.affiche(), null, lx, 1.95, lz, 1.4, 2.9, 1.4);
@@ -1752,6 +1973,7 @@ const BUILD = {
       collide(0, zz, 1, 3);
     }
     for (const zz of [-8, 0, 8]) G.lamps.push(Object.assign(V(0, 5.4, zz), { i: 14, d: 18, c: '#fff0d8' }));
+    kursu(-5.6, 12.2, PI); bekciSandalye(6.9, 12.6, -PI * 0.8);
     G.anchors = { portre: V(0, 2.5, -13.7), tablolar: V(-7.7, 2.5, -3), 'portre-on': V(0, 0.2, -7.5) };
     G.start = [0, 10.5, 0];
     G.shadowSpan = 18; G.shadowAt = [0, 0];
@@ -1822,8 +2044,10 @@ const BUILD = {
         for (const [qx, qz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) bx(bw, CF, qx, 0.23, qz, 0.035, 0.46, 0.035);
         bx(bw, CF, 0, 0.75, 0.21, 0.4, 0.5, 0.04);
       }
+      tableSet(x, z);
       collide(x, z, 1.1, 1.1);
     }
+    vestiyer(-9.8, 8.6); vestiyer(-8.6, 9.2);
     // bar, arkasında ayna ve şişe rafları
     const bf = frameAt(9.8, 0, 3.2, -PI / 2);
     place(wbox(dark, 8, 1.1, 1.0, 1.5), bf, 0, 0.55, 0.3);
@@ -1912,7 +2136,7 @@ function ulusCadde() {
       const w = 12 + r() * 7, zc = zz - w / 2;
       if (!(zc < -40 && zc > -56)) {
         const modern = r() < 0.25, stoneF = !modern && r() < 0.35;
-        building({ x: s * 16.5, z: zc, w, d: 13, h: modern ? 12 : 8 + r() * 3.5, ry: -s * PI / 2, floors: modern ? 4 : 3, color: cols[(r() * cols.length) | 0], wallMat: stoneF ? M.stone('#e0d0ae') : undefined, roof: modern ? 'flat' : 'hip', eave: modern ? 0.45 : 0.9, brackets: !modern, winW: modern ? 1.7 : 1.2, pointed: stoneF, arch: !modern && !stoneF && r() < 0.4, bay: modern ? 2.6 : 3.2, canopy: modern, shops: !modern && r() < 0.6, signs: TR, chimneys: modern ? 0 : 2 });
+        building({ x: s * 16.5, z: zc, w, d: 13, h: modern ? 12 : 8 + r() * 3.5, ry: -s * PI / 2, floors: modern ? 4 : 3, color: cols[(r() * cols.length) | 0], wallMat: stoneF ? M.stone('#e0d0ae') : undefined, roof: modern ? 'flat' : 'hip', eave: modern ? 0.45 : 0.9, brackets: !modern, winW: modern ? 1.7 : 1.2, pointed: stoneF, arch: !modern && !stoneF && r() < 0.4, bay: modern ? 2.6 : 3.2, canopy: modern, shops: !modern && r() < 0.6, signs: TR, chimneys: modern ? 0 : 2, flowers: !modern });
       }
       zz -= w + (r() < 0.3 ? 3 : 0.4);
     }
@@ -1920,6 +2144,9 @@ function ulusCadde() {
   for (const s of [-1, 1]) for (let zz = 80; zz > -150; zz -= 10) if (!(zz < -38 && zz > -58)) sapling(s * 7.6, zz + (s > 0 ? 0 : 5));
   for (let zz = 75; zz > -150; zz -= 22) { lamp(-6.4, zz, { h: 4.6 }); lamp(6.4, zz - 11, { h: 4.6 }); }
   poles(-9.3, 88, -150, 28); poles(9.3, 74, -150, 28);
+  kiosk(-8.4, 12, PI / 2);
+  for (let zz = 60; zz > -140; zz -= 31) { saksi(-9.6, zz, 0.9); saksi(9.6, zz - 14, 0.9); }
+  for (const s of [-1, 1]) tufts(s * 10.05, s * 10.25, -150, 92, 70);
   hill(-120, -320, 160, 70, '#c2b083');
   G.anchors = { fidan: V(7.6, 2.2, 30), meydan: V(0, 0.2, 58) };
   G.start = [0, 44, 0];
@@ -2037,6 +2264,15 @@ function peron() {
     collide(-2.9, zz + 0.3, 0.9, 1.4);
   }
   for (const zz of [-30, 12]) { const F = frameAt(-2.6, 0, zz, 0.2); for (const [a, b, c] of [[0.5, 0.3, 0.8], [0.4, 0.35, 0.55], [0.3, 0.75, 0.45]]) bx(M.wood('#6e5236'), F, 0, b, 0, c, a, 0.5); collide(-2.6, zz, 1, 1); }
+  for (const zz of [-60, 24]) { // istasyon adı levhası
+    for (const s of [-1, 1]) cyl(iron, null, s * 1.2, 1.4, zz, 0.05, 2.8, CYL6);
+    put(BOX, signMat('ANKARA', '#1f2a3a', '#efe6d0'), null, 0, 2.7, zz, 3.0, 0.6, 0.08);
+    collide(0, zz, 2.6, 0.3);
+  }
+  put(BOX, signMat('TREN HAREKET SAATLERİ', '#2b2620'), null, -0.24, 2.2, -20, 0.04, 0.5, 2.6, 0, 0, 0, false);
+  bx(M.paint('#efe6d0'), null, -0.24, 1.4, -20, 0.04, 1.0, 2.4, 0, false);
+  for (let k = 0; k < 8; k++) bx(M.paint('#2b2620'), null, -0.265, 1.82 - k * 0.11, -20, 0.01, 0.03, 2.0, 0, false);
+  yukArabasi(2.4, -24, 0.15); yukArabasi(2.2, 16, -0.1);
   loco(8.6, -46, -1.0);
   for (let k = 0; k < 3; k++) coach(8.6, -33 + k * 21, -1.0);
   building({ x: -21, z: -20, w: 140, d: 10, h: 10, y: -1, ry: PI / 2, floors: 2, wallMat: M.stone('#e2d5ba'), roof: 'flat', bay: 3, winW: 1.6, door: false, chimneys: 0, consoles: true });
