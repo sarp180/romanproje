@@ -81,6 +81,64 @@ window.STORYMAP = {
     sure: { kayan: 4000, cumle: 2000 }
   },
 
+  /* Karakterler: yalnızca durak özetlerinde geçen kişiler ve oradaki bilgiler. duraklar: göründükleri olay numaraları.
+   * Kaynakça: sitede kullanılan kaynaklar. Alıntı sayfa numaraları kullanılan baskıyla eşleştirilip "baski" alanına yazılmalı. */
+  karakterler: [
+    {
+      id: "raif", ad: "Raif Efendi", rol: "Defterin yazarı",
+      aciklama: "Ankara'daki şirkette kimsenin dikkatini çekmeyen sessiz bir Almanca mütercimi. Defterinde Havran'daki çocukluğunu ve Berlin'deki gençlik yıllarını anlatır.",
+      iliskiler: [
+        { kisi: "maria", metin: "Berlin'de bağlandığı ressam; Maria ondan bir sevgili değil bir dost ister." },
+        { kisi: "baba", metin: "Ticareti ve sabunculuğu öğrensin diye onu Almanya'ya gönderir." },
+        { kisi: "anlatici", metin: "Şirkette aynı odayı paylaşır; defteri onun eline geçer." }
+      ],
+      duraklar: [1, 2, 3, 4, 5, 6]
+    },
+    {
+      id: "maria", ad: "Maria Puder", rol: "Ressam, Kürk Mantolu Madonna",
+      aciklama: "Sergideki kürk mantolu kadın otoportresinin hem ressamı hem modeli. Geceleri Atlantik'te çalışır; bağımsızlığına düşkündür, erkeklerin kendisini sahiplenmesine karşı çıkar.",
+      iliskiler: [
+        { kisi: "raif", metin: "Önce dostluk, sonra hastalık günlerinde kapanan bir mesafe; ayrılıktan sonra mektuplar kesilir." }
+      ],
+      duraklar: [4, 5, 6]
+    },
+    {
+      id: "anlatici", ad: "Anlatıcı", rol: "Çerçeve anlatıcı",
+      aciklama: "İşsiz geçen bir dönemin ardından Ankara'daki şirkete girer. Raif Efendi'yi ziyaret ettiğinde defter eline geçer ve okuru defterin içine o götürür.",
+      iliskiler: [
+        { kisi: "raif", metin: "Oda arkadaşı; defterin ilk okuru." },
+        { kisi: "hamdi", metin: "Eski okul arkadaşı; işe girmesine aracı olur." }
+      ],
+      duraklar: [1, 6]
+    },
+    {
+      id: "hamdi", ad: "Hamdi", rol: "Anlatıcının okul arkadaşı",
+      aciklama: "Anlatıcının Ankara'daki şirkete girmesine aracılık eden eski okul arkadaşı.",
+      iliskiler: [ { kisi: "anlatici", metin: "Eski okul arkadaşı." } ],
+      duraklar: [1]
+    },
+    {
+      id: "baba", ad: "Raif'in babası", rol: "Havran'da aile reisi",
+      aciklama: "Zeytinlikleri ve sabun işi olan varlıklı bir aile reisi. Ölüm haberi Raif'in Berlin'den ayrılmasına yol açar.",
+      iliskiler: [ { kisi: "raif", metin: "Oğlunu ticaret öğrensin diye Almanya'ya gönderir." } ],
+      duraklar: [2, 6]
+    }
+  ],
+
+  kaynakca: {
+    birincil: {
+      eser: "Sabahattin Ali, Kürk Mantolu Madonna. Kitap olarak ilk baskı: 1943.",
+      baski: "",
+      not: "Alıntıların sayfa numaraları baskıdan baskıya değişir; kullanılan baskı yazılıp sayfalar onunla eşleştirilecek."
+    },
+    diger: [
+      { tur: "Harita verisi", metin: "© OpenStreetMap katkıcıları, ODbL lisansıyla.", url: "https://www.openstreetmap.org/copyright" },
+      { tur: "Bugünkü görünüm", metin: "Google Haritalar Sokak Görünümü, gömülü görünüm olarak.", url: "" },
+      { tur: "Dönem sahneleri", metin: "Proje kapsamında üretilmiş temsilî üç boyutlu canlandırmalar; arşiv fotoğrafı değildir.", url: "" },
+      { tur: "Yazılım", metin: "Leaflet (harita) ve Three.js (üç boyutlu sahne), açık kaynak kütüphaneler.", url: "" }
+    ]
+  },
+
   duraklar: [
     {
       id: "ankara-sirket",
@@ -88,6 +146,9 @@ window.STORYMAP = {
       baslik: "Şirket Binası ve Defterin Bulunuşu",
       yer: "Ulus, Ankara",
       zaman: "1930'lar",
+      sehir: "Ankara",
+      ulke: "Türkiye",
+      karakterler: ["anlatici", "raif", "hamdi"],
       koordinat: [39.9420, 32.8543],
       zoom: 15,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.9420!2d32.8543!3f0!4f0!5f1",
@@ -165,6 +226,9 @@ window.STORYMAP = {
       baslik: "Çocukluk Yılları",
       yer: "Havran, Edremit Körfezi",
       zaman: "1900'ler – 1920'ler",
+      sehir: "Havran",
+      ulke: "Türkiye",
+      karakterler: ["raif", "baba"],
       koordinat: [39.5583, 27.0983],
       zoom: 12,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.5583!2d27.0983!3f0!4f0!5f1",
@@ -241,6 +305,9 @@ window.STORYMAP = {
       baslik: "Tiergarten ve Sokaklar",
       yer: "Berlin, Almanya",
       zaman: "1920'lerin başı",
+      sehir: "Berlin",
+      ulke: "Almanya",
+      karakterler: ["raif"],
       koordinat: [52.5145, 13.3501],
       zoom: 14,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5145!2d13.3501!3f0!4f0!5f1",
@@ -317,6 +384,9 @@ window.STORYMAP = {
       baslik: "Sanat Galerisi ve Madonna Portresi",
       yer: "Berlin, Almanya",
       zaman: "1920'lerin başı",
+      sehir: "Berlin",
+      ulke: "Almanya",
+      karakterler: ["raif", "maria"],
       koordinat: [52.5040, 13.3310],
       zoom: 14,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5040!2d13.3310!3f0!4f0!5f1",
@@ -394,6 +464,9 @@ window.STORYMAP = {
       baslik: "Atlantik Kabaresi ve Pansiyon",
       yer: "Berlin, Almanya",
       zaman: "1920'lerin başı",
+      sehir: "Berlin",
+      ulke: "Almanya",
+      karakterler: ["raif", "maria"],
       koordinat: [52.5070, 13.3880],
       zoom: 14,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5070!2d13.3880!3f0!4f0!5f1",
@@ -470,6 +543,9 @@ window.STORYMAP = {
       baslik: "Tren Garı ve Veda",
       yer: "Ankara Garı",
       zaman: "1920'ler – 1930'lar",
+      sehir: "Ankara",
+      ulke: "Türkiye",
+      karakterler: ["raif", "maria", "baba", "anlatici"],
       koordinat: [39.9363, 32.8436],
       zoom: 15,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.9363!2d32.8436!3f0!4f0!5f1",

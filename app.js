@@ -9,6 +9,15 @@
   const ACCENT = '#9E3B24';
   let current = 0;
   let layer = 'olay'; // seçilen okuma katmanı duraklar arasında korunur
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const people = Object.fromEntries((D.karakterler || []).map((k) => [k.id, k]));
+  // İki durak arası kuş uçuşu mesafe (km), koordinatlardan hesaplanır.
+  const km = (a, b) => {
+    const R = 6371, r = Math.PI / 180, dl = (b[0] - a[0]) * r, dn = (b[1] - a[1]) * r;
+    const h = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+  const cityOf = (n) => stops[n - 1]?.sehir || '';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   const baseUrl = D.siteUrl || location.href.split(/[?#]/)[0];
@@ -77,7 +86,8 @@
   addRoute(map);
 
   const singles = L.layerGroup(stops.map((s, i) =>
-    L.marker(s.koordinat, { icon: pin(i + 1), title: `${i + 1}. ${s.baslik}`, alt: `${i + 1}. durak`, riseOnHover: true })
+    L.marker(s.koordinat, { icon: pin(i + 1), alt: `${i + 1}. durak: ${s.baslik}`, riseOnHover: true })
+      .bindTooltip(`<span class="pin-tip-no">Olay ${pad2(i + 1)}</span>${esc(s.baslik)}`, { direction: 'top', offset: [0, -20], className: 'pin-tip' })
       .on('click', () => go(i + 1))
   ));
   const grouped = L.layerGroup(groups.map((g) =>
@@ -101,6 +111,42 @@
     });
   };
   map.on('zoomend', syncLayers);
+
+  // Şehir seçici: romanın geçtiği şehirler arasında geçiş. Tek olaylı şehirde o olaya gider, çok olaylıda şehri çerçeveler.
+  const cities = [...new Set(stops.map((s) => s.sehir).filter(Boolean))];
+  const cityBar = new (L.Control.extend({
+    onAdd() {
+      const d = L.DomUtil.create('div', 'city-bar');
+      d.setAttribute('role', 'group');
+      d.setAttribute('aria-label', 'Şehirler');
+      d.innerHTML = cities.map((c) => {
+        const ns = stops.map((s, i) => (s.sehir === c ? i + 1 : 0)).filter(Boolean);
+        return `<button type="button" data-city="${esc(c)}" aria-pressed="false">${esc(c)} <span>${ns.length}</span></button>`;
+      }).join('');
+      L.DomEvent.disableClickPropagation(d);
+      d.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-city]');
+        if (!b) return;
+        const ns = stops.map((s, i) => (s.sehir === b.dataset.city ? i + 1 : 0)).filter(Boolean);
+        if (ns.includes(current)) map.flyToBounds(L.latLngBounds(ns.map((n) => stops[n - 1].koordinat)).pad(0.5), { maxZoom: 15, duration: reduceMotion ? 0 : 1.2 });
+        else go(ns[0]);
+      });
+      return d;
+    }
+  }))({ position: 'bottomleft' }).addTo(map).getContainer();
+  function syncCities() {
+    cityBar.querySelectorAll('[data-city]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.city === cityOf(current)));
+  }
+  // Şehir değiştiğinde haritada kısa bir yolculuk işareti.
+  const journeyEl = L.DomUtil.create('p', 'journey', map.getContainer());
+  journeyEl.setAttribute('aria-hidden', 'true');
+  let journeyT;
+  function journey(a, b) {
+    journeyEl.innerHTML = `<span>${esc(a)}</span><span class="journey-line" aria-hidden="true"></span><span>${esc(b)}</span>`;
+    journeyEl.classList.remove('is-on'); void journeyEl.offsetWidth; journeyEl.classList.add('is-on');
+    clearTimeout(journeyT);
+    journeyT = setTimeout(() => journeyEl.classList.remove('is-on'), 2600);
+  }
 
   // Haritanın köşesindeki arşiv etiketi: aktif durağın yeri ve dönemi.
   const archive = new (L.Control.extend({
@@ -140,9 +186,68 @@
             <span class="toc-text"><span class="toc-title">${esc(s.baslik)}</span><span class="toc-place">${esc(s.yer)}</span></span>
           </button></li>`).join('')}
       </ol>
+      ${charactersHTML()}
+      ${sourcesHTML()}
       <p class="cover-export"><button class="text-link" type="button" data-export>Araştırma verisini indir (CSV)</button> <span>Bu cihazdaki tüm durak notları, sorularla birlikte tek dosyada.</span></p>
       <p class="colophon">${esc(D.proje.baslik)} ${esc(D.proje.altBaslik)}. ${esc(D.proje.kurum)}.</p>
     </article>`;
+
+  const charactersHTML = () => (D.karakterler?.length ? `
+      <section class="people" aria-labelledby="people-title">
+        <h2 class="section-title" id="people-title">Karakterler</h2>
+        <p class="section-note">Bilgiler durak özetlerinden derlenmiştir; romanın bütün kişi kadrosu değildir.</p>
+        <ul class="people-list">
+          ${D.karakterler.map((k) => `
+          <li class="person">
+            <h3 class="person-name">${esc(k.ad)}</h3>
+            <p class="person-role">${esc(k.rol)}</p>
+            <p class="person-text">${esc(k.aciklama)}</p>
+            ${k.iliskiler?.length ? `<ul class="person-rel">${k.iliskiler.map((r) => `<li><span>${esc(people[r.kisi]?.ad || r.kisi)}</span> ${esc(r.metin)}</li>`).join('')}</ul>` : ''}
+            <p class="person-stops"><span class="label">Olaylar</span>${k.duraklar.map((n) => `<button class="chip" type="button" data-go="${n}" title="${esc(stops[n - 1].baslik)}">${pad2(n)}</button>`).join('')}</p>
+          </li>`).join('')}
+        </ul>
+      </section>` : '');
+
+  const sourcesHTML = () => {
+    const K = D.kaynakca;
+    if (!K) return '';
+    return `
+      <section class="sources" aria-labelledby="sources-title">
+        <h2 class="section-title" id="sources-title">Kaynakça ve yöntem</h2>
+        <dl class="sources-list">
+          <div><dt>Birincil kaynak</dt><dd><cite>${esc(K.birincil.eser)}</cite>${K.birincil.baski ? ` Kullanılan baskı: ${esc(K.birincil.baski)}.` : ''}<span class="sources-note">${esc(K.birincil.not)}</span></dd></div>
+          ${(K.diger || []).map((x) => `<div><dt>${esc(x.tur)}</dt><dd>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.metin)}</a>` : esc(x.metin)}</dd></div>`).join('')}
+        </dl>
+        <h3 class="sources-sub">Metin türleri</h3>
+        <ul class="types">
+          <li><span class="src-tag src-roman">Roman alıntısı</span> Romanın kendi cümleleri.</li>
+          <li><span class="src-tag src-yorum">Araştırma yorumu</span> Proje ekibinin mekân ve karakter okuması.</li>
+          <li><span class="src-tag src-tarih">Tarihsel bilgi</span> Gerçek mekân ve dönem hakkında bilgi.</li>
+          <li><span class="src-tag src-konum">Konum notu</span> Romanda adresi verilmeyen yerler için işaretin neyi temsil ettiği.</li>
+        </ul>
+      </section>`;
+  };
+
+  // Durağın sonunda bir sonraki olaya köprü: şehir değişiyorsa yolculuk ve mesafe gösterilir.
+  const nextHTML = (n) => {
+    if (n >= N) return `
+      <aside class="next-stop is-end">
+        <p class="next-label">Defterin son sayfası</p>
+        <p class="next-text">Bütün olayları, karakterleri ve kaynakçayı kapakta bir arada görebilirsin.</p>
+        <button class="btn btn-ghost" type="button" data-go="0">Kapağa dön</button>
+      </aside>`;
+    const a = stops[n - 1], b = stops[n];
+    const move = a.sehir !== b.sehir ? `${esc(a.sehir)} → ${esc(b.sehir)} · yaklaşık ${(Math.round(km(a.koordinat, b.koordinat) / 10) * 10).toLocaleString('tr-TR')} km` : `${esc(b.sehir)} içinde`;
+    return `
+      <aside class="next-stop">
+        <p class="next-label">Sonraki olay</p>
+        <button class="next-go" type="button" data-go="${n + 1}">
+          <span class="next-no">${pad2(n + 1)}</span>
+          <span class="next-body"><span class="next-title">${esc(b.baslik)}</span><span class="next-move">${move} · ${esc(b.zaman)}</span></span>
+          <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+        </button>
+      </aside>`;
+  };
 
   const stopHTML = (n) => {
     const s = stops[n - 1];
@@ -150,6 +255,7 @@
     const hasCtx = Boolean(s.literaryAnalysis || s.historicalContext);
     return `
     <article class="stop">
+      <p class="stop-file"><span>Olay ${pad2(n)} / ${pad2(N)}</span><span>${esc([s.sehir, s.ulke].filter(Boolean).join(', '))}</span><span class="stamp">${esc(s.zaman)}</span></p>
       <header class="stop-head">
         <span class="stop-num" aria-hidden="true">${n}</span>
         <div>
@@ -169,6 +275,12 @@
         </button>` : ''}
       </div>
 
+      ${s.karakterler?.length ? `
+      <details class="stop-people">
+        <summary><span class="label">Bu olaydaki karakterler</span> ${s.karakterler.map((id) => esc(people[id]?.ad || id)).join(', ')}</summary>
+        <ul>${s.karakterler.map((id) => people[id] ? `<li><strong>${esc(people[id].ad)}</strong> <span>${esc(people[id].rol)}</span></li>` : '').join('')}</ul>
+      </details>` : ''}
+
       ${hasCtx ? `
       <div class="layers" role="tablist" aria-label="Okuma katmanı">
         <button type="button" role="tab" id="tab-olay" aria-controls="panel-olay" aria-selected="${layer === 'olay'}" tabindex="${layer === 'olay' ? 0 : -1}">Olay ve Alıntı</button>
@@ -179,6 +291,7 @@
 
         ${s.alinti?.metin ? `
         <blockquote class="quote">
+          <span class="src-tag src-roman">Roman alıntısı</span>
           <p>${esc(s.alinti.metin)}</p>
           <footer>— ${esc(D.kitap.yazar)}, <cite>${esc(D.kitap.ad)}</cite>${s.alinti.kaynak ? ` <span aria-hidden="true">·</span> ${esc(s.alinti.kaynak)}` : ''}</footer>
         </blockquote>` : ''}
@@ -189,21 +302,25 @@
           <figcaption><span class="plate-no">Levha ${n}${g.src ? '.' : ' · görsel eklenecek.'}</span> ${esc(g.aciklama)}</figcaption>
         </figure>` : ''}
 
-        ${s.konumNotu ? `<p class="note">${esc(s.konumNotu)}</p>` : ''}
+        ${s.konumNotu ? `<p class="note"><span class="src-tag src-konum">Konum notu</span> ${esc(s.konumNotu)}</p>` : ''}
       </div>
       ${hasCtx ? `
       <div class="layer-panel" role="tabpanel" id="panel-baglam" aria-labelledby="tab-baglam"${layer !== 'baglam' ? ' hidden' : ''}>
         ${s.literaryAnalysis ? `
         <section class="context">
+          <span class="src-tag src-yorum">Araştırma yorumu</span>
           <h2 class="context-title">Metindeki mekân</h2>
           <p class="context-text">${esc(s.literaryAnalysis)}</p>
         </section>` : ''}
         ${s.historicalContext ? `
         <section class="context">
+          <span class="src-tag src-tarih">Tarihsel bilgi</span>
           <h2 class="context-title">Gerçek mekân</h2>
           <p class="context-text">${esc(s.historicalContext)}</p>
         </section>` : ''}
       </div>` : ''}
+
+      ${nextHTML(n)}
 
       <section class="questions" aria-labelledby="q-title">
         <h2 class="section-title" id="q-title">Düşün, çıkar, yaz</h2>
@@ -323,6 +440,7 @@
   function go(n, { initial = false } = {}) {
     n = Math.max(0, Math.min(N, n | 0));
     const changed = n !== current || initial;
+    if (!initial && n && current && cityOf(n) !== cityOf(current)) journey(cityOf(current), cityOf(n));
     current = n;
 
     story.innerHTML = n === 0 ? coverHTML() : stopHTML(n);
@@ -337,7 +455,7 @@
     $('#prev').disabled = n === 0;
     $('#next').disabled = n === N;
     $('#next-label').textContent = n === 0 ? 'Yolculuğa başla' : 'Sonraki';
-    $('#count').textContent = n === 0 ? `${N} durak` : `${n} / ${N}`;
+    $('#count').textContent = n === 0 ? `${N} olay` : `${n} / ${N} · ${cityOf(n)}`;
     if (n) { visited.add(stops[n - 1].id); store.set(visitedKey, JSON.stringify([...visited])); }
     updateTimeline();
     setArchive(n);
@@ -354,6 +472,7 @@
       animate ? map.flyTo(s.koordinat, s.zoom || 14, { duration: 1.6 }) : map.setView(s.koordinat, s.zoom || 14, { animate: false });
     }
     markActive();
+    syncCities();
   }
 
   $('#prev').addEventListener('click', () => go(current - 1));
@@ -617,7 +736,7 @@
     viewerStop = n;
     const s = stops[n - 1];
     $('#viewer-title').textContent = s.baslik;
-    $('#viewer-sub').textContent = `${s.yer} · bugünkü görünüm`;
+    $('#viewer-sub').textContent = `Olay ${pad2(n)} · ${s.yer} · bugünkü görünüm`;
     $('#viewer-external').href = mapsLink(s);
     viewer.querySelector('input[value="pano"]').checked = true;
     showMode('pano');
@@ -648,7 +767,7 @@
     }
   }
 
-  // ---------- Koyu mod (varsayılan açık) ----------
+  // ---------- Tema (varsayılan koyu; açık tema seçilebilir) ----------
   const themeBtn = $('#theme-toggle');
   const applyTheme = (dark) => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
