@@ -14,6 +14,7 @@
  *                yakin / zeytin / gece / peron: aynı türün farklı hâli
  *                bilgiler[]: { nesne (mekândaki nokta adı), baslik, aciklama,
  *                              gorsel: { src, aciklama, kaynak, sayfa } }  (isteğe bağlı arşiv fotoğrafı)
+ *                an: { baslik, sayfa, metin }  (sahnede canlandırılan roman anı; açılışta altyazı, sahnede altın işaret olarak görünür)
  *                gecisler[]: { hedef (nokta sırası), nesne, etiket }
  *                pano: { src, kaynak }  (isteğe bağlı: başlangıçta bir sergi panosuna doku olarak konan dönem fotoğrafı)
  *                Dış adresteki görsel için CORS izni gerekir; en sağlamı fotoğrafı depoya (ör. arsiv/) koymaktır.
@@ -29,7 +30,8 @@
  *  gorsel.not  : Görseli bulacak kişiye not (sitede gösterilmez).
  *  gorsel.src  : İsteğe bağlı görsel yolu (ör. "gorseller/berlin.jpg"). Boşsa açıklama, levha olarak gösterilir.
  *
- * NOT: Alıntıların sayfa numaraları, kullanılan baskıya göre eklenmelidir.
+ * NOT: Alıntılar ve sayfa numaraları romanın 1943 tarihli ilk baskısıyla (Vikikaynak taraması) karşılaştırıldı.
+ *      Başka bir baskı kullanılırsa sayfa numaraları ve kaynakca.birincil.baski alanı birlikte değiştirilmelidir.
  */
 window.STORYMAP = {
   siteUrl: "https://sarp180.github.io/romanproje/",
@@ -82,7 +84,7 @@ window.STORYMAP = {
   },
 
   /* Karakterler: yalnızca durak özetlerinde geçen kişiler ve oradaki bilgiler. duraklar: göründükleri olay numaraları.
-   * Kaynakça: sitede kullanılan kaynaklar. Alıntı sayfa numaraları kullanılan baskıyla eşleştirilip "baski" alanına yazılmalı. */
+   * Kaynakça: sitede kullanılan kaynaklar. Alıntı sayfa numaraları "baski" alanındaki baskıya aittir. */
   karakterler: [
     {
       id: "raif", ad: "Raif Efendi", rol: "Defterin yazarı",
@@ -122,16 +124,32 @@ window.STORYMAP = {
       aciklama: "Zeytinlikleri ve sabun işi olan varlıklı bir aile reisi. Ölüm haberi Raif'in Berlin'den ayrılmasına yol açar.",
       iliskiler: [ { kisi: "raif", metin: "Oğlunu ticaret öğrensin diye Almanya'ya gönderir." } ],
       duraklar: [2, 6]
+    },
+    {
+      id: "doppke", ad: "Frau Döppke", rol: "Berlin'deki pansiyondan tanıdık",
+      aciklama: "Raif onu pansiyonda dul Frau van Tiedemann olarak tanır; sonradan Herr Döppke ile evlenir. On yıl sonra Ankara'da Raif'e Maria'nın öldüğünü o anlatır.",
+      iliskiler: [
+        { kisi: "raif", metin: "Berlin'de aynı pansiyonda kalırlar." },
+        { kisi: "maria", metin: "Akrabası." }
+      ],
+      duraklar: [6]
     }
   ],
 
   kaynakca: {
     birincil: {
       eser: "Sabahattin Ali, Kürk Mantolu Madonna. Kitap olarak ilk baskı: 1943.",
-      baski: "",
-      not: "Alıntıların sayfa numaraları baskıdan baskıya değişir; kullanılan baskı yazılıp sayfalar onunla eşleştirilecek."
+      baski: "Remzi Kitabevi, İstanbul, 1943",
+      not: "Alıntılar ve sayfa numaraları bu baskıyla karşılaştırıldı, yazım günümüze uyarlandı. Başka baskılarda sayfalar değişir."
     },
     diger: [
+      { tur: "Romanın metni", metin: "Vikikaynak, 1943 baskısının taranmış metni.", url: "https://tr.wikisource.org/wiki/K%C3%BCrk_Mantolu_Madonna" },
+      { tur: "Enflasyon yılları", metin: "Michael Kunzel, \"Die Inflation\", LeMO, Deutsches Historisches Museum.", url: "https://www.dhm.de/lemo/kapitel/weimarer-republik/innenpolitik/inflation-1923" },
+      { tur: "Ulus ve Zafer Anıtı", metin: "\"Ulus Meydanı\", Vikipedi.", url: "https://tr.wikipedia.org/wiki/Ulus_Meydan%C4%B1" },
+      { tur: "Ankara imar planı", metin: "\"Hermann Jansen\", Vikipedi.", url: "https://tr.wikipedia.org/wiki/Hermann_Jansen" },
+      { tur: "Ankara Garı", metin: "\"Ankara Garı\", Vikipedi.", url: "https://tr.wikipedia.org/wiki/Ankara_Gar%C4%B1" },
+      { tur: "Zafer Sütunu", metin: "\"Berlin Victory Column\", Wikipedia (İngilizce).", url: "https://en.wikipedia.org/wiki/Berlin_Victory_Column" },
+      { tur: "Harpiler Madonnası", metin: "\"Madonna of the Harpies\", Wikipedia (İngilizce).", url: "https://en.wikipedia.org/wiki/Madonna_of_the_Harpies" },
       { tur: "Harita verisi", metin: "© OpenStreetMap katkıcıları, ODbL lisansıyla.", url: "https://www.openstreetmap.org/copyright" },
       { tur: "Bugünkü görünüm", metin: "Google Haritalar Sokak Görünümü, gömülü görünüm olarak.", url: "" },
       { tur: "Dönem sahneleri", metin: "Proje kapsamında üretilmiş temsilî üç boyutlu canlandırmalar; arşiv fotoğrafı değildir.", url: "" },
@@ -157,22 +175,23 @@ window.STORYMAP = {
       ozet:
         "İşsiz geçen bir dönemin ardından anlatıcı, eski okul arkadaşı Hamdi'nin aracılığıyla Ankara'da bir şirkete girer. Aynı odayı paylaştığı Raif Efendi, kimsenin dikkatini çekmeyen, alay edilse bile sesini çıkarmayan sessiz bir Almanca mütercimidir. Raif Efendi hastalanıp işe gelemez olunca anlatıcı onu evinde ziyaret eder ve işyerindeki çekmecede saklanan bir defter eline geçer. O gece okumaya başladığında, gri bir memurun ardındaki bilinmeyen hayat açılır.",
       literaryAnalysis:
-        "Sabahattin Ali, Ankara'yı neredeyse hiç betimlemez; okur şehri bir dairenin dar odalarından, masalardan ve çekmecelerden tanır. Bu kısıtlı mekân, Raif Efendi'nin dışarıya kapanmış iç dünyasının karşılığıdır. Anlatıcının onu yalnızca masasındaki hâliyle tanıması, mekânın karakteri nasıl gizlediğini gösterir. Defterin bir çekmeceden çıkması da romanın asıl hayatın görünmeyen yerlerde saklandığı düşüncesini mekâna taşır.",
+        "Sabahattin Ali, Ankara'yı birkaç kısa sokak betimlemesi dışında az anlatır; okur şehri daha çok bir dairenin dar odalarından, masalardan ve çekmecelerden tanır. Bu kısıtlı mekân, Raif Efendi'nin dışarıya kapanmış iç dünyasının karşılığıdır. Anlatıcının onu yalnızca masasındaki hâliyle tanıması, mekânın karakteri nasıl gizlediğini gösterir. Defterin bir çekmeceden çıkması da romanın asıl hayatın görünmeyen yerlerde saklandığı düşüncesini mekâna taşır.",
       historicalContext:
-        "1923'te başkent olan Ankara, 1930'larda hızla kurulan bir memurlar şehridir. Ticaretin ve resmî işlerin merkezi Ulus'tur; Hermann Jansen'in imar planıyla Yenişehir gibi yeni semtler bu yıllarda biçimlenir. Romandaki şirket, kuruluş dönemi Ankara'sının düzenli, kalabalık ama kişiler arasında mesafeli çalışma hayatını yansıtır.",
+        "1923'te başkent olan Ankara, 1930'larda hızla kurulan bir memurlar şehridir. Ticaretin ve resmî işlerin merkezi Ulus'tur; Hermann Jansen'in 1932 tarihli imar planı bu yıllarda şehrin gelişmesine yön verir. Romandaki şirket, kuruluş dönemi Ankara'sının düzenli, kalabalık ama kişiler arasında mesafeli çalışma hayatını yansıtır.",
       alinti: {
-        metin: "Rastladığım insanlar arasında hiçbiri bende Raif Efendi kadar büyük bir tesir bırakmamıştır.",
-        kaynak: "Romanın ilk cümlesi"
+        metin: "Şimdiye kadar tesadüf ettiğim insanlardan bir tanesi benim üzerimde belki en büyük tesiri yapmıştır.",
+        kaynak: "Romanın ilk cümlesi, s. 5"
       },
       gorsel: {
         src: "",
-        aciklama: "1930'ların Ulus Meydanı: memurların kalabalık yürüyüşü, tramvay hattı ve yeni başkentin yükselen kâgir binaları.",
+        aciklama: "1930'ların Ulus Meydanı: ortada Zafer Anıtı, çevresinde işe yürüyen memurlar ve yeni başkentin yükselen kâgir binaları.",
         not: "Arşiv fotoğrafı önerisi."
       },
       donemSahnesi: {
         noktalar: [
           {
             "ad": "Ulus Meydanı",
+            "an": { "baslik": "Kızıl akşamüstü", "sayfa": "6-7", "metin": "Akşam güneşi yeni taş binaları ve camlarını kızıla boyar. İnşaattan dönen işçiler, yorgun ve kambur, meydandan geçer." },
             "tur": "ulus",
             "bilgiler": [
               {
@@ -196,6 +215,7 @@ window.STORYMAP = {
           },
           {
             "ad": "Şirketin bulunduğu cadde",
+            "an": { "baslik": "Raif'in gece yürüyüşü", "sayfa": "34-35", "metin": "Karanlık, soğuk ve rüzgârlı bir gece; hava kar getirecek gibidir. Raif Efendi boş caddede tek başına yürür." },
             "tur": "ulus",
             "yakin": true,
             "bilgiler": [
@@ -241,8 +261,8 @@ window.STORYMAP = {
       historicalContext:
         "Edremit Körfezi çevresi, zeytin ve zeytinyağı üretimiyle bilinir; zeytinyağından sabun yapımı bölgenin köklü geçim kaynaklarındandır. Raif'in babasının işi bu yerel ekonomiyle örtüşür. Sabahattin Ali'nin çocukluğunun bir bölümünün Edremit'te geçtiği bilinir; Havran'ın romana girmesi yazarın tanıdığı bir coğrafyayı kullandığını düşündürür.",
       alinti: {
-        metin: "İnsanlara ne kadar çok muhtaç olursam onlardan kaçmak ihtiyacım da o kadar artıyordu.",
-        kaynak: "Baskıdan doğrulanacak"
+        metin: "Zaten küçükten beri hakikatten ziyade hayal dünyasında yaşayan sessiz bir çocuktum.",
+        kaynak: "Raif Efendi'nin defteri, s. 48"
       },
       gorsel: {
         src: "",
@@ -252,6 +272,7 @@ window.STORYMAP = {
         noktalar: [
           {
             "ad": "Kasaba",
+            "an": { "baslik": "Fahriye'nin feneri", "sayfa": "60", "metin": "Ramazan gecesi Fahriye, siyah feracesiyle annesinin yanında teravihe gider. Raif karşıda durup elindeki fenerin ışığını izler." },
             "tur": "kasaba",
             "bilgiler": [
               {
@@ -275,6 +296,7 @@ window.STORYMAP = {
           },
           {
             "ad": "Zeytinlikler",
+            "an": { "baslik": "Ağaç altında bir hayalci", "sayfa": "59", "metin": "Sıcak yaz günlerinde küçük Raif zeytin ağaçlarının altına uzanır, okuduğu romanların kahramanı olduğunu hayal eder." },
             "tur": "kasaba",
             "zeytin": true,
             "bilgiler": [
@@ -321,7 +343,7 @@ window.STORYMAP = {
         "Birinci Dünya Savaşı'ndan yenik çıkan Almanya'da Weimar Cumhuriyeti dönemi yaşanmaktadır; 1923'te para değerini neredeyse tamamen yitirir. Bu bunalıma rağmen Berlin, sanat, tiyatro ve gece hayatıyla Avrupa'nın en canlı şehirlerinden biridir. Tiergarten, şehrin ortasındaki büyük park olarak bu kalabalığın içindeki nefes alma alanıdır. Sabahattin Ali'nin kendisi de 1928-1930 yılları arasında dil öğrenimi için Almanya'da bulunmuştur.",
       alinti: {
         metin: "Tamamen yalnızım... Ama Berlin'de değil... Bütün dünyada yalnızım... Küçükten beri...",
-        kaynak: "Baskıdan doğrulanacak"
+        kaynak: "Raif'in Maria'ya cevabı, s. 81"
       },
       gorsel: {
         src: "",
@@ -332,6 +354,7 @@ window.STORYMAP = {
         noktalar: [
           {
             "ad": "Tiergarten yolu",
+            "an": { "baslik": "Islak bir sabah", "sayfa": "67", "metin": "Soğuk ve rutubetli bir Berlin sabahı. Çayırlar ve banklar sırılsıklamdır; Raif parkta tek başına dolaşır." },
             "tur": "park",
             "bilgiler": [
               {
@@ -355,6 +378,7 @@ window.STORYMAP = {
           },
           {
             "ad": "Şehir sokakları",
+            "an": { "baslik": "Yılbaşı gecesi", "sayfa": "123-124", "metin": "Kar ağır ağır yağar. Raif, kürk mantolu Maria'nın koluna girmiş, onu sokaklarda yavaş yavaş yürütür." },
             "tur": "cadde",
             "bilgiler": [
               {
@@ -393,30 +417,31 @@ window.STORYMAP = {
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5040!2d13.3310!3f0!4f0!5f1",
       konumNotu: "Serginin yeri romanda belirtilmez; işaret, dönemin galeri çevresini temsil eder.",
       ozet:
-        "Yeni ressamların eserlerinin sergilendiği bir salonda Raif, kürk mantolu bir kadının otoportresi önünde donakalır. Yüzdeki ifade ona Andrea del Sarto'nun Madonna'sını hatırlatır ve tabloya içinden 'Kürk Mantolu Madonna' adını verir. Günlerce aynı salona dönüp aynı resmin karşısında saatler geçirir. Sonunda bu tuhaf ziyaretçiyi resmin sahibi fark eder: tablonun ressamı da modeli de Maria Puder'dir.",
+        "Yeni ressamların eserlerinin sergilendiği bir salonda Raif, kürk mantolu bir kadının otoportresi önünde donakalır. Bir gazete yazısı portredeki yüzü Andrea del Sarto'nun Madonna'sına benzetir ve ondan şaka yollu 'Kürk Mantolu Madonna' diye söz eder; bu ad Raif'in zihnine yerleşir. Günlerce aynı salona dönüp aynı resmin karşısında saatler geçirir. Sonunda bu tuhaf ziyaretçiyi resmin sahibi fark eder: tablonun ressamı da modeli de Maria Puder'dir.",
       literaryAnalysis:
         "Galeri, romanın dönüm noktasıdır: Raif, Maria'yı önce bir tabloda, yani bir imge olarak tanır. Sergi salonu, gerçek kişi ile idealleştirilmiş görüntü arasındaki gerilimi kuran bir eşiktir. 'Madonna' benzetmesi Maria'yı kutsal ve ulaşılmaz bir figüre dönüştürür; roman boyunca Raif'in, bu imge ile kendi istekleri olan gerçek bir kadın arasındaki farkı kabullenmesi zorlaşır.",
       historicalContext:
         "1920'lerin Berlin'inde dışavurumculuk ve 'Yeni Nesnellik' gibi akımlar sergilerde yan yana görülür; galeriler genç sanatçılar için önemli bir görünürlük alanıdır. Kadın ressamların sanat ortamında daha görünür olmaya başladığı bu dönem, bir kadın sanatçının kendi portresini sergilemesini tarihsel olarak anlamlı kılar.",
       alinti: {
-        metin: "Basit, hatta belki de hiç güzel olmayan bir resim bende ne müfrit hatıralar bırakmış, ne geniş ümitler doğurmuştu.",
-        kaynak: "Baskıdan doğrulanacak"
+        metin: "Basit, hatta belki de hiç güzel olmayan bir resim bende ne müfrit intibalar bırakmış, ne geniş ümitler doğurmuştu.",
+        kaynak: "s. 72"
       },
       gorsel: {
         src: "",
-        aciklama: "Andrea del Sarto, 'Harpiler Madonnası' (1517), Uffizi Galerisi. Raif'in portreyi benzettiği tablo.",
+        aciklama: "Andrea del Sarto, 'Harpiler Madonnası' (1517), Uffizi Galerisi. Gazete yazısının portreyi benzettiği tablo; Raif ertesi gün bir albümde bulup karşılaştırır (s. 58).",
         not: "Kamu malı reprodüksiyon kullanılabilir."
       },
       donemSahnesi: {
         noktalar: [
           {
             "ad": "Sergi salonu",
+            "an": { "baslik": "Portrenin karşısında", "sayfa": "55", "metin": "Raif salonu gezerken bir portrenin önünde olduğu yere çakılır kalır. Ziyaretçiler çevresinden gelip geçer." },
             "tur": "galeri",
             "bilgiler": [
               {
                 "nesne": "portre",
                 "baslik": "Kürk mantolu kadın",
-                "aciklama": "Raif'in önünde günlerce durduğu otoportre. Romanda resmin ressamı da modeli de Maria Puder'dir; Raif ona içinden 'Kürk Mantolu Madonna' adını verir. Sahnedeki tablo temsilîdir."
+                "aciklama": "Raif'in önünde günlerce durduğu otoportre. Romanda resmin ressamı da modeli de Maria Puder'dir. 'Kürk Mantolu Madonna' adı bir gazete yazısından gelir; Raif bu adı benimser. Sahnedeki tablo temsilîdir."
               },
               {
                 "nesne": "tablolar",
@@ -434,13 +459,14 @@ window.STORYMAP = {
           },
           {
             "ad": "Portrenin önünde",
+            "an": { "baslik": "Kürk mantolu kadın", "sayfa": "55-56", "metin": "Yaban kedisi kürkü, soluk ve hafifçe sola dönük bir yüz, yere bakan siyah gözler. Tablo, romandaki tarife göre yeniden çizildi." },
             "tur": "galeri",
             "yakin": true,
             "bilgiler": [
               {
                 "nesne": "portre",
                 "baslik": "Harpiler Madonnası",
-                "aciklama": "Raif, portredeki yüzü Andrea del Sarto'nun 1517 tarihli 'Harpiler Madonnası' tablosundaki Meryem'e benzetir. Bu tablo bugün Floransa'daki Uffizi Galerisi'ndedir."
+                "aciklama": "Bir gazete yazısı, portredeki yüzü Andrea del Sarto'nun 1517 tarihli 'Harpiler Madonnası' tablosundaki Meryem'e benzetir; Raif de tablonun kopyasını bulunca bu benzerliğe hak verir. Tablo bugün Floransa'daki Uffizi Galerisi'ndedir."
               }
             ],
             "gecisler": [
@@ -468,10 +494,10 @@ window.STORYMAP = {
       sehir: "Berlin",
       ulke: "Almanya",
       karakterler: ["raif", "maria"],
-      koordinat: [52.5070, 13.3880],
+      koordinat: [52.4994, 13.3536],
       zoom: 14,
-      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.5070!2d13.3880!3f0!4f0!5f1",
-      konumNotu: "Atlantik'in adresi romanda verilmez; işaret, dönemin eğlence hayatının merkezi Friedrichstraße çevresini gösterir.",
+      streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d52.4994!2d13.3536!3f0!4f0!5f1",
+      konumNotu: "Atlantik'in adresi romanda verilmez. Raif, Maria'yı Nollendorf Meydanı'ndan kabarenin kapısına kadar izler (s. 70-71); işaret bu meydanı gösterir.",
       ozet:
         "Maria'nın geceleri Atlantik adlı bir eğlence yerinde çalıştığını öğrenen Raif, onunla buluşmaya başlar. Kabarenin dumanlı ışığı ile Raif'in kaldığı pansiyonun sessiz odası arasında gidip gelen bir yakınlık kurulur. Bağımsızlığına düşkün, erkeklerin kendisini sahiplenmesine karşı çıkan Maria, Raif'ten bir sevgili değil bir dost ister. Bir kış gecesi ağır hastalanan Maria'ya Raif günlerce bakar; aralarındaki mesafe ancak o zaman kapanır.",
       literaryAnalysis:
@@ -480,7 +506,7 @@ window.STORYMAP = {
         "Weimar Berlin'i kabareleri, dans salonları ve canlı gece hayatıyla tanınır. Bu dönemde kısa saçlı, çalışan ve bağımsızlığını savunan 'Yeni Kadın' tipi kentte görünür hâle gelir. Maria Puder'in kişiliği, dönemin bu toplumsal değişimini yansıtır; Raif'in Türkiye'den getirdiği kadın-erkek anlayışıyla çatışması da buradan doğar.",
       alinti: {
         metin: "Şuna dikkat edin ki, benden herhangi bir şey istediğiniz gün her şey bitmiş demektir.",
-        kaynak: "Baskıdan doğrulanacak"
+        kaynak: "Maria'nın Raif'e sözü, s. 86"
       },
       gorsel: {
         src: "",
@@ -490,6 +516,7 @@ window.STORYMAP = {
         noktalar: [
           {
             "ad": "Kabare salonu",
+            "an": { "baslik": "Keman çalan Maria", "sayfa": "73", "metin": "Salon kararır, projektör yere yumurta biçimli bir daire düşürür. Beyaz tuvaletiyle Maria, keman çalarak ışığın içine girer." },
             "tur": "kabare",
             "bilgiler": [
               {
@@ -513,6 +540,7 @@ window.STORYMAP = {
           },
           {
             "ad": "Gece sokağı",
+            "an": { "baslik": "Atlantik'in ışıkları", "sayfa": "69-71", "metin": "İnce yağmur şehrin ışığıyla turuncuya boyanır. Mavi ampullü levha yanıp söner; kapıda kırmızı kasketli dev kapıcı bekler." },
             "tur": "cadde",
             "gece": true,
             "bilgiler": [
@@ -546,20 +574,20 @@ window.STORYMAP = {
       zaman: "1920'ler – 1930'lar",
       sehir: "Ankara",
       ulke: "Türkiye",
-      karakterler: ["raif", "maria", "baba", "anlatici"],
+      karakterler: ["raif", "maria", "doppke", "baba", "anlatici"],
       koordinat: [39.9363, 32.8436],
       zoom: 15,
       streetViewEmbedUrl: "https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d39.9363!2d32.8436!3f0!4f0!5f1",
-      konumNotu: "Gar, romandaki ayrılıkları ve dönüşleri simgeleyen temsilî bir duraktır.",
+      konumNotu: "Raif, Frau Döppke'yi ve küçük kızı Haziran 1933'te Ankara istasyonundan uğurlar (s. 169-172). O tarihte eski istasyon kullanılıyordu; 3B sahnede canlandırılan bugünkü bina 1937'de açılmıştır.",
       ozet:
-        "Babasının ölüm haberiyle Berlin'den ayrılmak zorunda kalan Raif, Maria'nın peşinden geleceği umuduyla trene biner; ancak mektuplar kesilir ve yıllarca terk edildiğini sanır. Yıllar sonra Ankara'da Berlin'den tanıdığı biriyle karşılaşınca gerçeği öğrenir: Maria onu unutmamış, bir çocuk dünyaya getirirken hayatını kaybetmiştir. Gidişlerin ve gelemeyişlerin eşiği olan gar, romanın vedalaşmalarını toplar. Anlatıcı da defterin son sayfasını kapattığında, kimseye benzemeyen bir insana veda eder.",
+        "Babasının ölüm haberi gelince Raif, Berlin'den ayrılmak zorunda kalır. Ondan önce Prag'a giden Maria, tren kalkarken 'Nereye çağırırsan gelirim!' der; ancak bir süre sonra mektuplar kesilir ve Raif yıllarca terk edildiğini sanır. On yıl sonra Ankara'da, Berlin'deki pansiyondan tanıdığı Frau Döppke'yi trene bindirirken gerçeği öğrenir: Maria bir kız çocuğu dünyaya getirdikten bir hafta sonra ölmüştür ve vagonun penceresinden bakan küçük kız Raif'in kızıdır. Anlatıcı da defterin son sayfasını kapattığında, kimseye benzemeyen bir insana veda eder.",
       literaryAnalysis:
         "Gar, romanın bekleme ve ayrılık temalarını toplayan bir eşik mekândır. Trenler hem kavuşma umudunu hem de geri dönülmez kopuşları taşır. Romanın çerçeve yapısı da bu eşikte kapanır: Anlatıcının defteri bitirmesi, Raif Efendi'nin hikâyesini ondan devralmak demektir. Okur, baştaki gri memur ile defterdeki tutkulu genç arasındaki mesafeyi burada tamamlar.",
       historicalContext:
         "Ankara Garı, 1937'de mimar Şekip Akalın'ın tasarımıyla açılmış, art deco çizgileriyle Cumhuriyet'in modern yüzünün simgelerinden biri olmuştur. Demiryolu, erken Cumhuriyet döneminde ülkeyi birleştiren modernleşme projesinin parçasıdır. Kürk Mantolu Madonna ilk olarak 1940-41'de Hakikat gazetesinde tefrika edilmiş, 1943'te kitap olarak yayımlanmıştır.",
       alinti: {
         metin: "Yalnız kaçırılan fırsatlar asla akıldan çıkmıyor ve her hatırlayışta insanın içini sızlatıyor.",
-        kaynak: "Baskıdan doğrulanacak"
+        kaynak: "Raif Efendi'nin defteri, s. 164"
       },
       gorsel: {
         src: "",
@@ -570,12 +598,13 @@ window.STORYMAP = {
         noktalar: [
           {
             "ad": "Gar cephesi",
+            "an": { "baslik": "Ağaçlara dokunan çocuk", "sayfa": "169", "metin": "Küçük kız birkaç adım önden gider, yol kenarındaki ağaçlara dokunur. Arkasından Frau Döppke ile Raif yürür." },
             "tur": "gar",
             "bilgiler": [
               {
                 "nesne": "cephe",
                 "baslik": "1937 binası",
-                "aciklama": "Ankara Garı'nın bugünkü binası, mimar Şekip Akalın'ın tasarımıyla 1937'de açıldı; yatay hatlarıyla dönemin modern mimarisini yansıtır."
+                "aciklama": "Ankara Garı'nın bugünkü binası, mimar Şekip Akalın'ın tasarımıyla 1937'de açıldı; yatay hatlarıyla dönemin modern mimarisini yansıtır. Raif'in 1933'te küçük kızı uğurladığı yer, bu binadan önceki eski istasyondur."
               },
               {
                 "nesne": "tren",
@@ -593,13 +622,14 @@ window.STORYMAP = {
           },
           {
             "ad": "Peron",
+            "an": { "baslik": "Kalkan tren", "sayfa": "170-172", "metin": "Küçük kız vagonun penceresinden bakar, tren ağır ağır hareket eder. Raif peronda el sallar ve tek başına kalır." },
             "tur": "gar",
             "peron": true,
             "bilgiler": [
               {
                 "nesne": "peron",
                 "baslik": "Bekleyiş",
-                "aciklama": "Romanda trenler hep bir ayrılığı ya da gelmeyen birini çağrıştırır. Raif, Berlin'den ayrılırken Maria'nın peşinden geleceğine inanır."
+                "aciklama": "Romanın iki büyük ayrılığı da bir tren penceresinde yaşanır: Maria Berlin'den Prag'a giderken ve Raif, kızı olduğunu yeni öğrendiği çocuğu Ankara'dan uğurlarken."
               }
             ],
             "gecisler": [

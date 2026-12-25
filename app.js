@@ -59,12 +59,12 @@
     iconSize: null
   });
   const route = stops.map((s) => s.koordinat);
-  const bounds = L.latLngBounds(route);
+  const routeBounds = () => L.latLngBounds(route);
 
   // Birbirine çok yakın duraklar uzak görünümde tek işaretçide toplanır (ör. "3 · 4 · 5").
   const groups = [];
   stops.forEach((s, i) => {
-    const g = groups.find((g) => L.latLng(g.at).distanceTo(s.koordinat) < 30000);
+    const g = groups.find((g) => km(g.at, s.koordinat) < 30);
     g ? g.nums.push(i + 1) : groups.push({ at: s.koordinat, nums: [i + 1] });
   });
   // Rota iki katman: soluk bir iz ve üstünde terakota noktalı yol (renkler CSS'ten, temaya uyar).
@@ -73,95 +73,117 @@
     L.polyline(route, { className: 'route-line', color: ACCENT, weight: 2, opacity: 0.9, dashArray: '0.1 7', lineCap: 'round', interactive: false }).addTo(m);
   };
 
-  const map = L.map('map', { zoomControl: false, worldCopyJump: true });
-  new ResizeObserver(() => map.invalidateSize()).observe($('#map'));
-  const mapToggle = $('#map-toggle');
-  mapToggle.addEventListener('click', () => {
-    const open = $('#app').classList.toggle('map-open');
-    mapToggle.setAttribute('aria-expanded', open);
-    mapToggle.querySelector('span').textContent = open ? 'Haritayı küçült' : 'Haritayı büyüt';
-  });
-  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Yakınlaş', zoomOutTitle: 'Uzaklaş' }).addTo(map);
-  tiles().addTo(map);
-  addRoute(map);
-
-  const singles = L.layerGroup(stops.map((s, i) =>
-    L.marker(s.koordinat, { icon: pin(i + 1), alt: `${i + 1}. durak: ${s.baslik}`, riseOnHover: true })
-      .bindTooltip(`<span class="pin-tip-no">Olay ${pad2(i + 1)}</span>${esc(s.baslik)}`, { direction: 'top', offset: [0, -20], className: 'pin-tip' })
-      .on('click', () => go(i + 1))
-  ));
-  const grouped = L.layerGroup(groups.map((g) =>
-    L.marker(g.at, { icon: pin(g.nums.join(' · '), g.nums.length > 1 ? 'pin-group' : ''), title: g.nums.map((n) => `${n}. ${stops[n - 1].baslik}`).join(', ') })
-      .on('click', () => go(g.nums.includes(current) ? current : g.nums[0]))
-  ));
-  const singleMarkers = singles.getLayers();
-  const syncLayers = () => {
-    const far = map.getZoom() < 9;
-    map[far ? 'addLayer' : 'removeLayer'](grouped);
-    map[far ? 'removeLayer' : 'addLayer'](singles);
-    markActive();
-  };
-  const markActive = () => {
-    singleMarkers.forEach((m, i) => {
-      m.getElement()?.querySelector('.pin').classList.toggle('is-active', i + 1 === current);
-      m.setZIndexOffset(i + 1 === current ? 1000 : 0);
+  function createMap() {
+    const map = L.map('map', { zoomControl: false, worldCopyJump: true });
+    new ResizeObserver(() => map.invalidateSize()).observe($('#map'));
+    const mapToggle = $('#map-toggle');
+    mapToggle.addEventListener('click', () => {
+      const open = $('#app').classList.toggle('map-open');
+      mapToggle.setAttribute('aria-expanded', open);
+      mapToggle.querySelector('span').textContent = open ? 'Haritayı küçült' : 'Haritayı büyüt';
     });
-    grouped.getLayers().forEach((m, gi) => {
-      m.getElement()?.querySelector('.pin').classList.toggle('is-active', groups[gi].nums.includes(current));
-    });
-  };
-  map.on('zoomend', syncLayers);
+    L.control.zoom({ position: 'bottomright', zoomInTitle: 'Yakınlaş', zoomOutTitle: 'Uzaklaş' }).addTo(map);
+    tiles().addTo(map);
+    addRoute(map);
 
-  // Şehir seçici: romanın geçtiği şehirler arasında geçiş. Tek olaylı şehirde o olaya gider, çok olaylıda şehri çerçeveler.
-  const cities = [...new Set(stops.map((s) => s.sehir).filter(Boolean))];
-  const cityBar = new (L.Control.extend({
-    onAdd() {
-      const d = L.DomUtil.create('div', 'city-bar');
-      d.setAttribute('role', 'group');
-      d.setAttribute('aria-label', 'Şehirler');
-      d.innerHTML = cities.map((c) => {
-        const ns = stops.map((s, i) => (s.sehir === c ? i + 1 : 0)).filter(Boolean);
-        return `<button type="button" data-city="${esc(c)}" aria-pressed="false">${esc(c)} <span>${ns.length}</span></button>`;
-      }).join('');
-      L.DomEvent.disableClickPropagation(d);
-      d.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-city]');
-        if (!b) return;
-        const ns = stops.map((s, i) => (s.sehir === b.dataset.city ? i + 1 : 0)).filter(Boolean);
-        if (ns.includes(current)) map.flyToBounds(L.latLngBounds(ns.map((n) => stops[n - 1].koordinat)).pad(0.5), { maxZoom: 15, duration: reduceMotion ? 0 : 1.2 });
-        else go(ns[0]);
+    const singles = L.layerGroup(stops.map((s, i) =>
+      L.marker(s.koordinat, { icon: pin(i + 1), alt: `${i + 1}. durak: ${s.baslik}`, riseOnHover: true })
+        .bindTooltip(`<span class="pin-tip-no">Olay ${pad2(i + 1)}</span>${esc(s.baslik)}`, { direction: 'top', offset: [0, -20], className: 'pin-tip' })
+        .on('click', () => go(i + 1))
+    ));
+    const grouped = L.layerGroup(groups.map((g) =>
+      L.marker(g.at, { icon: pin(g.nums.join(' · '), g.nums.length > 1 ? 'pin-group' : ''), title: g.nums.map((n) => `${n}. ${stops[n - 1].baslik}`).join(', ') })
+        .on('click', () => go(g.nums.includes(current) ? current : g.nums[0]))
+    ));
+    const singleMarkers = singles.getLayers();
+    const syncLayers = () => {
+      const far = map.getZoom() < 9;
+      map[far ? 'addLayer' : 'removeLayer'](grouped);
+      map[far ? 'removeLayer' : 'addLayer'](singles);
+      markActive();
+    };
+    const markActive = () => {
+      singleMarkers.forEach((m, i) => {
+        m.getElement()?.querySelector('.pin').classList.toggle('is-active', i + 1 === current);
+        m.setZIndexOffset(i + 1 === current ? 1000 : 0);
       });
-      return d;
-    }
-  }))({ position: 'bottomleft' }).addTo(map).getContainer();
-  function syncCities() {
-    cityBar.querySelectorAll('[data-city]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.city === cityOf(current)));
-  }
-  // Şehir değiştiğinde haritada kısa bir yolculuk işareti.
-  const journeyEl = L.DomUtil.create('p', 'journey', map.getContainer());
-  journeyEl.setAttribute('aria-hidden', 'true');
-  let journeyT;
-  function journey(a, b) {
-    journeyEl.innerHTML = `<span>${esc(a)}</span><span class="journey-line" aria-hidden="true"></span><span>${esc(b)}</span>`;
-    journeyEl.classList.remove('is-on'); void journeyEl.offsetWidth; journeyEl.classList.add('is-on');
-    clearTimeout(journeyT);
-    journeyT = setTimeout(() => journeyEl.classList.remove('is-on'), 2600);
-  }
+      grouped.getLayers().forEach((m, gi) => {
+        m.getElement()?.querySelector('.pin').classList.toggle('is-active', groups[gi].nums.includes(current));
+      });
+    };
+    map.on('zoomend', syncLayers);
 
-  // Haritanın köşesindeki arşiv etiketi: aktif durağın yeri ve dönemi.
-  const archive = new (L.Control.extend({
-    onAdd() { const d = L.DomUtil.create('div', 'archive-label'); d.setAttribute('aria-hidden', 'true'); return d; }
-  }))({ position: 'topleft' }).addTo(map).getContainer();
-  const setArchive = (n) => {
-    const s = stops[n - 1];
-    archive.innerHTML = n
-      ? `<span class="archive-no">Kayıt ${String(n).padStart(2, '0')}</span><span class="archive-place">${esc(s.yer)}</span><span class="archive-time">${esc(s.zaman)}</span>`
-      : `<span class="archive-no">${N} durak</span><span class="archive-place">${esc(D.kitap.ad)}</span><span class="archive-time">${esc((D.kitap.kunye?.donemler || [D.kitap.donem]).join(' · '))}</span>`;
-  };
-  // Kapak görünümünde rota, sol üstteki arşiv etiketinin altında kalmasın.
-  const coverPad = { paddingTopLeft: [32, 96], paddingBottomRight: [56, 32] };
-  map.fitBounds(bounds, coverPad);
-  syncLayers();
+    // Şehir seçici: romanın geçtiği şehirler arasında geçiş. Tek olaylı şehirde o olaya gider, çok olaylıda şehri çerçeveler.
+    const cities = [...new Set(stops.map((s) => s.sehir).filter(Boolean))];
+    const cityBar = new (L.Control.extend({
+      onAdd() {
+        const d = L.DomUtil.create('div', 'city-bar');
+        d.setAttribute('role', 'group');
+        d.setAttribute('aria-label', 'Şehirler');
+        d.innerHTML = cities.map((c) => {
+          const ns = stops.map((s, i) => (s.sehir === c ? i + 1 : 0)).filter(Boolean);
+          return `<button type="button" data-city="${esc(c)}" aria-pressed="false">${esc(c)} <span>${ns.length}</span></button>`;
+        }).join('');
+        L.DomEvent.disableClickPropagation(d);
+        d.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-city]');
+          if (!b) return;
+          const ns = stops.map((s, i) => (s.sehir === b.dataset.city ? i + 1 : 0)).filter(Boolean);
+          if (ns.includes(current)) map.flyToBounds(L.latLngBounds(ns.map((n) => stops[n - 1].koordinat)).pad(0.5), { maxZoom: 15, duration: reduceMotion ? 0 : 1.2 });
+          else go(ns[0]);
+        });
+        return d;
+      }
+    }))({ position: 'bottomleft' }).addTo(map).getContainer();
+    function syncCities() {
+      cityBar.querySelectorAll('[data-city]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.city === cityOf(current)));
+    }
+    // Şehir değiştiğinde haritada kısa bir yolculuk işareti.
+    const journeyEl = L.DomUtil.create('p', 'journey', map.getContainer());
+    journeyEl.setAttribute('aria-hidden', 'true');
+    let journeyT;
+    function journey(a, b) {
+      journeyEl.innerHTML = `<span>${esc(a)}</span><span class="journey-line" aria-hidden="true"></span><span>${esc(b)}</span>`;
+      journeyEl.classList.remove('is-on'); void journeyEl.offsetWidth; journeyEl.classList.add('is-on');
+      clearTimeout(journeyT);
+      journeyT = setTimeout(() => journeyEl.classList.remove('is-on'), 2600);
+    }
+
+    // Haritanın köşesindeki arşiv etiketi: aktif durağın yeri ve dönemi.
+    const archive = new (L.Control.extend({
+      onAdd() { const d = L.DomUtil.create('div', 'archive-label'); d.setAttribute('aria-hidden', 'true'); return d; }
+    }))({ position: 'topleft' }).addTo(map).getContainer();
+    const setArchive = (n) => {
+      const s = stops[n - 1];
+      archive.innerHTML = n
+        ? `<span class="archive-no">Kayıt ${String(n).padStart(2, '0')}</span><span class="archive-place">${esc(s.yer)}</span><span class="archive-time">${esc(s.zaman)}</span>`
+        : `<span class="archive-no">${N} durak</span><span class="archive-place">${esc(D.kitap.ad)}</span><span class="archive-time">${esc((D.kitap.kunye?.donemler || [D.kitap.donem]).join(' · '))}</span>`;
+    };
+    // Kapak görünümünde rota, sol üstteki arşiv etiketinin altında kalmasın.
+    const coverPad = { paddingTopLeft: [32, 96], paddingBottomRight: [56, 32] };
+    map.fitBounds(routeBounds(), coverPad);
+    syncLayers();
+
+    return {
+      setArchive, journey,
+      show(n, animate) {
+        if (n === 0) map.flyToBounds(routeBounds(), { ...coverPad, animate, duration: 1.4 });
+        else {
+          const s = stops[n - 1];
+          animate ? map.flyTo(s.koordinat, s.zoom || 14, { duration: 1.6 }) : map.setView(s.koordinat, s.zoom || 14, { animate: false });
+        }
+        markActive();
+        syncCities();
+      }
+    };
+  }
+  // Harita kütüphanesi hiçbir adresten yüklenemezse duraklar haritasız okunmaya devam eder.
+  function createNoMap() {
+    $('#map').innerHTML = '<p class="map-missing">Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile; durakları haritasız da okuyabilirsin.</p>';
+    $('#map-toggle').hidden = true;
+    return { setArchive() {}, journey() {}, show() {} };
+  }
+  const mapView = window.L ? createMap() : createNoMap();
 
   // ---------- Hikâye paneli ----------
   const story = $('#story');
@@ -299,7 +321,7 @@
         ${g.src || g.aciklama ? `
         <figure class="plate${g.src ? ' has-img' : ''}">
           ${g.src ? `<img src="${esc(g.src)}" alt="${esc(g.aciklama)}" loading="lazy">` : ''}
-          <figcaption><span class="plate-no">Levha ${n}${g.src ? '.' : ' · görsel eklenecek.'}</span> ${esc(g.aciklama)}</figcaption>
+          <figcaption><span class="plate-no">Levha ${n}${g.src ? '.' : ' · Gözünde canlandır:'}</span> ${esc(g.aciklama)}</figcaption>
         </figure>` : ''}
 
         ${s.konumNotu ? `<p class="note"><span class="src-tag src-konum">Konum notu</span> ${esc(s.konumNotu)}</p>` : ''}
@@ -352,22 +374,31 @@
     </article>`;
   };
 
+  // Henüz yazılmamış son not: sayfa kapanırken ya da durak değişirken hemen kaydedilir.
+  let saveNote = null;
+  addEventListener('pagehide', () => saveNote?.());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNote?.(); });
+
   const bindStop = (n) => {
     const ta = $('#notebook');
     const status = $('#notebook-status');
     const key = noteKey(n);
     ta.value = store.get(key);
     let t;
+    const save = () => {
+      clearTimeout(t);
+      saveNote = null;
+      const ok = store.set(key, ta.value) && store.set(`${key}:zaman`, new Date().toISOString());
+      status.textContent = ok
+        ? `Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
+        : 'Bu tarayıcı notları saklayamıyor (gizli sekme olabilir). Notunu başka bir yere kopyala.';
+      status.classList.toggle('is-error', !ok);
+      updateTimeline();
+    };
     ta.addEventListener('input', () => {
       clearTimeout(t);
-      t = setTimeout(() => {
-        const ok = store.set(key, ta.value) && store.set(`${key}:zaman`, new Date().toISOString());
-        status.textContent = ok
-          ? `Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
-          : 'Bu tarayıcı notları saklayamıyor (gizli sekme olabilir). Notunu başka bir yere kopyala.';
-        status.classList.toggle('is-error', !ok);
-        updateTimeline();
-      }, 400);
+      saveNote = save;
+      t = setTimeout(save, 400);
     });
 
     const tabs = [...story.querySelectorAll('[role="tab"]')];
@@ -413,9 +444,10 @@
     });
   };
 
-  const makeQR = (el, text, size) => new QRCode(el, {
-    text, width: size, height: size, colorDark: '#260D12', colorLight: '#F0E9DE', correctLevel: QRCode.CorrectLevel.M
-  });
+  const makeQR = (el, text, size) => {
+    if (!window.QRCode) { el.classList.add('qr-missing'); el.textContent = text; return; } // kütüphane yüklenemediyse adres yazıyla gösterilir
+    new QRCode(el, { text, width: size, height: size, colorDark: '#260D12', colorLight: '#F0E9DE', correctLevel: QRCode.CorrectLevel.M });
+  };
 
   // ---------- Gezinme ----------
   const ticks = $('#ticks');
@@ -437,10 +469,11 @@
     });
   };
 
-  function go(n, { initial = false } = {}) {
+  function go(n, { initial = false, pop = false } = {}) {
+    saveNote?.();
     n = Math.max(0, Math.min(N, n | 0));
     const changed = n !== current || initial;
-    if (!initial && n && current && cityOf(n) !== cityOf(current)) journey(cityOf(current), cityOf(n));
+    if (!initial && n && current && cityOf(n) !== cityOf(current)) mapView.journey(cityOf(current), cityOf(n));
     current = n;
 
     story.innerHTML = n === 0 ? coverHTML() : stopHTML(n);
@@ -458,22 +491,24 @@
     $('#count').textContent = n === 0 ? `${N} olay` : `${n} / ${N} · ${cityOf(n)}`;
     if (n) { visited.add(stops[n - 1].id); store.set(visitedKey, JSON.stringify([...visited])); }
     updateTimeline();
-    setArchive(n);
+    mapView.setArchive(n);
 
+    // Her durak tarayıcı geçmişine yazılır: telefonun geri tuşu siteden çıkarmaz, önceki durağa döner.
     const url = new URL(location.href);
     n ? url.searchParams.set('durak', n) : url.searchParams.delete('durak');
-    history.replaceState(null, '', url);
+    if (!initial) for (const k of ['sv', 'donem', 'poster']) url.searchParams.delete(k);
+    if (!pop) history[initial || !changed ? 'replaceState' : 'pushState'](null, '', url);
     $('#announce').textContent = n ? `${n}. durak, ${N} duraktan: ${stops[n - 1].baslik}, ${stops[n - 1].yer}` : 'Giriş';
 
-    const animate = !reduceMotion && !initial;
-    if (n === 0) map.flyToBounds(bounds, { ...coverPad, animate, duration: 1.4 });
-    else {
-      const s = stops[n - 1];
-      animate ? map.flyTo(s.koordinat, s.zoom || 14, { duration: 1.6 }) : map.setView(s.koordinat, s.zoom || 14, { animate: false });
-    }
-    markActive();
-    syncCities();
+    mapView.show(n, !reduceMotion && !initial);
   }
+  const stopFromUrl = () => parseInt(new URLSearchParams(location.search).get('durak'), 10) || 0;
+  addEventListener('popstate', () => {
+    if (intro.open) return;
+    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+    if (!poster.hidden) closePoster();
+    go(stopFromUrl(), { pop: true });
+  });
 
   $('#prev').addEventListener('click', () => go(current - 1));
   $('#next').addEventListener('click', () => go(current + 1));
@@ -642,6 +677,7 @@
       </footer>`;
     page.querySelectorAll('[data-qr]').forEach((el) => makeQR(el, stopUrl(+el.dataset.qr), 256));
 
+    if (!window.L) return;
     posterMap = L.map('poster-map', {
       zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false,
       doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, zoomSnap: 0.25
@@ -655,7 +691,7 @@
     page.dataset.size = size;
     sizeStyle.textContent = `@page { size: ${size} portrait; margin: 0; }`;
     fitStage();
-    if (posterMap) { posterMap.invalidateSize(); posterMap.fitBounds(bounds, { padding: [40, 40] }); }
+    if (posterMap) { posterMap.invalidateSize(); posterMap.fitBounds(routeBounds(), { padding: [40, 40] }); }
   };
 
   // Önizleme, poster sayfasını gerçek mm boyutunda kurar ve ekrana sığdırmak için ölçekler.
@@ -671,7 +707,7 @@
     poster.hidden = false;
     $('#app').inert = true;
     document.body.classList.add('poster-open');
-    if (!posterMap) {
+    if (!page.childElementCount) {
       buildPoster();
       if (isLocalFile) $('#print-poster').insertAdjacentHTML('beforebegin', '<p class="warn poster-warn">QR kodlar bu bilgisayarın adresini gösteriyor, telefonda açılmaz. Siteyi yayınlayıp <code>data.js</code> → <code>siteUrl</code> alanını doldurun.</p>');
     }
@@ -755,12 +791,14 @@
     btn.setAttribute('aria-busy', 'true');
     label.textContent = 'Sahne hazırlanıyor…';
     try {
-      const m = await import('./sahne.js?v=13');
+      const m = await import('./sahne.js?v=15');
       await m.openScene(stops[n - 1], { kitap: D.kitap.ad, yazar: D.kitap.yazar, onClose: () => btn.isConnected && btn.focus() });
       label.textContent = text;
     } catch (err) {
       console.error(err);
-      label.textContent = 'Sahne açılamadı; bağlantını kontrol edip yeniden dene';
+      label.textContent = location.protocol === 'file:'
+        ? '3B sahne dosyadan açılamaz; siteyi internet adresinden aç'
+        : 'Sahne açılamadı; bağlantını kontrol edip yeniden dene';
       setTimeout(() => { label.textContent = text; }, 4000);
     } finally {
       btn.removeAttribute('aria-busy');
@@ -784,7 +822,7 @@
 
   // ---------- Başlangıç ----------
   const params = new URLSearchParams(location.search);
-  go(parseInt(params.get('durak'), 10) || 0, { initial: true });
+  go(stopFromUrl(), { initial: true });
   // Açılış yalnızca sitenin ana adresinde oynar; QR ya da durak bağlantısıyla gelen doğrudan durağa iner.
   if (D.introSequence && !['durak', 'poster', 'sv', 'donem'].some((k) => params.has(k))) openIntro();
   if (params.has('poster')) openPoster();
