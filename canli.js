@@ -373,27 +373,83 @@ function bas(o, y) {
   return p;
 }
 // tip: erkek, kadin, cocuk. o: palto, pantolon, sapka, sapkaRenk, sac, kurkYaka, kambur, boy, elinde
+// Bacak ölçüleri (metre): kalça, uyluk, baldır, bilek yüksekliği.
+const KALCA = 0.88, UYLUK = 0.41, BALDIR = 0.39, BILEK = 0.08;
+const yum = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+// Yürüyüş döngüsünde bir ayağın kalçaya göre yeri: f 0-0,6 yerde (gövde üstünden geçerken yere göre sabit), 0,6-1 havada.
+// Dönüş: [ileri, yükseklik, burun eğimi]; a adım boyu.
+function adim(f, a) {
+  const kalk = (p, z) => [z + 0.11 + BILEK * Math.sin(p) - 0.11 * Math.cos(p), BILEK * Math.cos(p) + 0.11 * Math.sin(p), p]; // topuk kalkarken parmak ucu yerinde kalır
+  if (f < 0.6) return f < 0.1 ? [a * (0.5 - 2 * f), BILEK + 0.01 * (1 - f * 10), -0.3 * (1 - f * 10)] : kalk(0.85 * yum((f - 0.36) / 0.24), a * (0.5 - 2 * f));
+  const u = (f - 0.6) / 0.4, s = kalk(0.85, -0.7 * a), k = yum(u);
+  return [s[0] + (0.5 * a - s[0]) * k, s[1] + (BILEK + 0.01 - s[1]) * u + 0.05 * Math.sin(PI * u), 0.85 - 1.15 * k];
+}
 export function insan(o = {}) {
   KUMAS ??= yamala(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, side: T.DoubleSide }), '');
-  const er = (o.tip || 'erkek') === 'erkek', palto = o.palto || '#2e2a28', pan = o.pantolon || '#1f1c1b', kok = new T.Group(), beden = new T.Group(), f = { g: kok, beden, bac: [], kol: [], kadin: !er };
+  const er = (o.tip || 'erkek') === 'erkek', palto = o.palto || '#2e2a28', pan = o.pantolon || '#1f1c1b', kok = new T.Group(), beden = new T.Group(), f = { g: kok, beden, bac: [], diz: [], ayak: [], kol: [], kadin: !er };
   const ekle = (parca, kime) => { const m = new T.Mesh(kaynas(parca), KUMAS); m.receiveShadow = true; kime.add(m); return m; };
   const gov = o.cift ? [] : er
-    ? [[torna([...(o.gomlek ? [[0, 0.84], [0.168, 0.84], [0.172, 0.9]] : [[0, 0.46], [0.218, 0.46], [0.226, 0.48], [0.206, 0.74]]), [0.178, 1.02], [0.196, 1.2], [0.2, 1.33], [0.166, 1.42], [0.078, 1.475], [0, 1.48]]), mt(0, 0, 0, 1.06, 1, 0.72), palto], [new T.TorusGeometry(0.08, 0.027, 8, 18), mt(0, 1.465, 0.004, 1.05, 1.06, 1, PI / 2 - 0.22), o.yaka || palto], [new T.BoxGeometry(0.012, 0.78, 0.012), mt(0.014, 0.95, 0.142, 1, 1, 1, 0.02), '#0f0d0c'], [new T.TorusGeometry(0.06, 0.018, 6, 14), mt(0, 1.488, 0.024, 1, 1, 1, PI / 2 - 0.3), o.atki || '#cfc4b0']]
+    ? [[torna([...(o.gomlek ? [[0, 0.84], [0.168, 0.84], [0.172, 0.9]] : [[0, 0.46], [0.218, 0.46], [0.226, 0.48], [0.206, 0.74]]), [0.178, 1.02], [0.196, 1.2], [0.2, 1.33], [0.166, 1.42], [0.078, 1.475], [0, 1.48]]), mt(0, 0, 0, 1.06, 1, 0.72), palto], [new T.TorusGeometry(0.08, 0.027, 8, 18), mt(0, 1.465, 0.004, 1.05, 1.06, 1, PI / 2 - 0.22), o.yaka || palto], ...[[0.88, 0.139], [1.0, 0.128], [1.12, 0.134], [1.24, 0.142], [1.35, 0.137]].map(([y, z]) => [kure(), mt(0.02, y, z, 0.013, 0.013, 0.008), '#0f0d0c']), [new T.TorusGeometry(0.06, 0.018, 6, 14), mt(0, 1.488, 0.024, 1, 1, 1, PI / 2 - 0.3), o.atki || '#cfc4b0']]
     : [[torna([[0, 0.36], [0.226, 0.36], [0.236, 0.39], [0.206, 0.66], [0.186, 0.92], [0.166, 1.05], [0.182, 1.2], [0.18, 1.28], [0.146, 1.36], [0.066, 1.42], [0, 1.42]]), mt(0, 0, 0, 1, 1, 0.76), palto]];
   if (!er && o.kurkYaka) for (let i = 0; i < 16; i++) { const a = (i / 16) * PI * 2; gov.push([kure(), mt(Math.cos(a) * 0.102, 1.385 + Math.sin(a) * -0.022, Math.sin(a) * 0.088, 0.052, 0.058, 0.05), i % 2 ? o.kurkYaka : '#4a3626']); }
   if (!er && o.kurkYaka) for (let i = 0; i < 20; i++) { const a = (i / 20) * PI * 2; gov.push([kure(), mt(Math.cos(a) * 0.226, 0.4, Math.sin(a) * 0.172, 0.048, 0.052, 0.048), i % 2 ? o.kurkYaka : '#4a3626']); }
-  ekle([...gov, ...bas({ sac: er ? 'kisa' : 'kut', ...o }, er ? 1.62 : 1.555)], beden);
-  for (const s of [-1, 1]) {
-    const b = new T.Group(), k = new T.Group(); b.position.set(s * 0.085, 0.88, 0); k.position.set(s * (er ? 0.208 : 0.178), er ? 1.375 : 1.315, 0);
-    ekle(er ? [[...uzuv([0, 0, 0], [0, -0.8, 0], 0.08, 0.056), pan], [kure(), mt(0, -0.845, 0.045, 0.045, 0.036, 0.118), '#14100e']]
-      : [[...uzuv([0, 0, 0], [0, -0.8, 0], 0.07, 0.034), o.corap || '#8d6f5e'], [kure(), mt(0, -0.848, 0.036, 0.036, 0.03, 0.1), '#1a1210']], b);
-    const kr = o.kolRenk || palto, kn = er ? 1 : 0.86;
-    ekle([[kure(), mt(0, -0.012, 0, 0.062 * kn, 0.066 * kn, 0.062 * kn), kr], [...uzuv([0, 0, 0], [s * 0.028, -0.29, -0.012], 0.06 * kn, 0.05 * kn), kr], [kure(), mt(s * 0.028, -0.29, -0.012, 0.05 * kn), kr], [...uzuv([s * 0.028, -0.29, -0.012], [s * 0.016, -0.53, 0.06], 0.05 * kn, 0.042 * kn), kr], [kure(), mt(s * 0.014, -0.575, 0.075, 0.032, 0.046, 0.034), o.eldiven || TEN], ...(o.elinde && s === o.elinde.kol ? o.elinde.parca : [])], k);
-    f.bac.push(b); f.kol.push(k); kok.add(b); beden.add(k);
+  const ust = ekle([...gov, ...bas({ sac: er ? 'kisa' : 'kut', ...o }, er ? 1.62 : 1.555)], beden);
+  const buk = (y, z) => { // kambur: sırt belden yukarı doğru kademeli öne bükülür, bacaklar ve etek yerinde kalır
+    const a = (o.kambur || 0) * yum((y - 0.92) / 0.4), c = Math.cos(a), s = Math.sin(a);
+    if (y <= 1.4) return [0.92 + (y - 0.92) * c - z * s, (y - 0.92) * s + z * c, c, s];
+    const b = a * (1 - 0.5 * yum((y - 1.4) / 0.1)), cb = Math.cos(b), sb = Math.sin(b); // baş yarı yarıya doğrulur, yüz öne bakar
+    return [0.92 + 0.48 * c + (y - 1.4) * cb - z * sb, 0.48 * s + (y - 1.4) * sb + z * cb, cb, sb];
+  };
+  if (o.kambur) {
+    const P = ust.geometry.attributes.position, N = ust.geometry.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      const [y, z, c, s] = buk(P.getY(i), P.getZ(i)), ny = N.getY(i), nz = N.getZ(i);
+      P.setY(i, y); P.setZ(i, z); N.setY(i, ny * c - nz * s); N.setZ(i, ny * s + nz * c);
+    }
   }
-  beden.rotation.x = o.kambur || 0; kok.add(beden); kok.scale.setScalar(o.boy || 1);
+  for (const s of [-1, 1]) {
+    const b = new T.Group(), d = new T.Group(), ay = new T.Group(), k = new T.Group(), ky = er ? 1.375 : 1.315, [oy, oz] = buk(ky, 0), bc = er ? pan : o.corap || '#8d6f5e', kl = er ? [0.08, 0.066, 0.054] : [0.07, 0.05, 0.034];
+    b.position.set(s * 0.085, KALCA, 0); d.position.y = -UYLUK; ay.position.y = -BALDIR; b.add(d); d.add(ay); k.position.set(s * (er ? 0.208 : 0.178), oy, oz);
+    ekle([[...uzuv([0, 0, 0], [0, -UYLUK, 0], kl[0], kl[1]), bc]], b);
+    ekle([[kure(), mt(0, 0, 0, kl[1]), bc], [...uzuv([0, 0, 0], [0, -BALDIR, 0], kl[1], kl[2]), bc]], d);
+    ekle(er ? [[kure(), mt(0, -0.045, 0.045, 0.045, 0.036, 0.118), '#14100e'], [kure(), mt(0, 0, 0, kl[2]), bc]] : [[kure(), mt(0, -0.048, 0.036, 0.036, 0.03, 0.1), '#1a1210'], [kure(), mt(0, 0, 0, kl[2]), bc]], ay);
+    const kr = o.kolRenk || palto, kn = er ? 1 : 0.86, tut = o.elinde && s === o.elinde.kol && o.elinde.bukuk; // şemsiye tutan kol dirsekten bükülür
+    ekle(tut ? [[kure(), mt(0, -0.012, 0, 0.062 * kn, 0.066 * kn, 0.062 * kn), kr], [...uzuv([0, 0, 0], [s * 0.035, -0.28, 0.02], 0.06 * kn, 0.05 * kn), kr], [kure(), mt(s * 0.035, -0.28, 0.02, 0.05 * kn), kr], [...uzuv([s * 0.035, -0.28, 0.02], [s * -0.03, -0.13, 0.22], 0.05 * kn, 0.042 * kn), kr], [kure(), mt(s * -0.035, -0.11, 0.25, 0.034, 0.042, 0.034), o.eldiven || TEN], ...o.elinde.parca] : [[kure(), mt(0, -0.012, 0, 0.062 * kn, 0.066 * kn, 0.062 * kn), kr], [...uzuv([0, 0, 0], [s * 0.028, -0.29, -0.012], 0.06 * kn, 0.05 * kn), kr], [kure(), mt(s * 0.028, -0.29, -0.012, 0.05 * kn), kr], [...uzuv([s * 0.028, -0.29, -0.012], [s * 0.016, -0.53, 0.06], 0.05 * kn, 0.042 * kn), kr], [kure(), mt(s * 0.014, -0.575, 0.075, 0.032, 0.046, 0.034), o.eldiven || TEN], ...(o.elinde && s === o.elinde.kol ? o.elinde.parca : [])], k);
+    f.bac.push(b); f.diz.push(d); f.ayak.push(ay); f.kol.push(k); kok.add(b); beden.add(k);
+  }
+  kok.add(beden); kok.scale.setScalar(o.boy || 1);
   if (o.golge !== false) kok.add(golgeLeke(0.62));
-  f.yuru = (t, hiz = 1.1, genlik = 0.42) => { const w = t * hiz * 4.3 / (o.boy || 1), s = Math.sin(w); f.bac[0].rotation.x = s * genlik; f.bac[1].rotation.x = -s * genlik; f.kol[0].rotation.x = -s * genlik * 0.72; f.kol[1].rotation.x = s * genlik * 0.72; const z = Math.abs(Math.cos(w)) * 0.022; beden.position.y = z; beden.rotation.y = s * 0.05; for (const b of f.bac) b.position.y = 0.88 + z * 0.4; };
+  // Yürüyecek figürde palto eteği öndeki ve arkadaki dize göre açılır (iki biçim hedefi: ön, arka).
+  f.hazirla = () => {
+    if (ust.morphTargetInfluences) return;
+    const P = ust.geometry.attributes.position, dip = er ? 0.46 : 0.36;
+    ust.geometry.morphTargetsRelative = true;
+    ust.geometry.morphAttributes.position = [1, -1].map((yon) => {
+      const D = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { const k = Math.min(1, Math.max(0, (1 - P.getY(i)) / (1 - dip))); D[i * 3 + 2] = yon * Math.pow(k, 0.7) * Math.min(1, Math.max(0, yon * P.getZ(i)) / 0.12) * 0.1; }
+      return new T.BufferAttribute(D, 3);
+    });
+    ust.updateMorphTargets();
+  };
+  // t anında hiz (m/sn) ile yürüyüş duruşu. Adım boyu hıza göre seçilir; yere basan ayak kaymaz. guc 0-1: durup kalkarken adımı küçültür.
+  f.yuru = (t, hiz = 1.1, genlik = 0.42, guc = 1) => {
+    const boy = o.boy || 1, a = 0.3 + (0.29 * hiz) / boy, faz = (t * hiz) / (2 * a * boy), A = a * guc, d2 = (A / 0.62) ** 2, w = faz * PI * 2;
+    const kal = KALCA - (0.045 + 0.017 * Math.cos(2 * w)) * d2, diz = [];
+    for (let i = 0; i < 2; i++) {
+      const [z, y0, p0] = adim((((faz + i / 2) % 1) + 1) % 1, A), y = kal - (BILEK + (y0 - BILEK) * guc), D = Math.min(Math.hypot(z, y), UYLUK + BALDIR - 0.0005);
+      const on = Math.atan2(z, y) + Math.acos((UYLUK * UYLUK + D * D - BALDIR * BALDIR) / (2 * UYLUK * D)), bk = PI - Math.acos((UYLUK * UYLUK + BALDIR * BALDIR - D * D) / (2 * UYLUK * BALDIR));
+      f.bac[i].position.y = kal; f.bac[i].rotation.x = -on; f.diz[i].rotation.x = bk; f.ayak[i].rotation.x = p0 * guc + on - bk;
+      diz.push(UYLUK * Math.sin(on));
+    }
+    const c = Math.cos(w), e = o.elinde;
+    for (const i of [0, 1]) f.kol[i].rotation.x = (i ? -1 : 1) * c * genlik * 0.72 * guc * (e && e.kol === (i ? 1 : -1) ? e.salinim ?? 1 : 1); // kol karşı bacakla birlikte; yük taşıyan kol az sallanır
+    beden.position.y = kal - KALCA; beden.position.x = Math.sin(w) * 0.012 * guc; beden.rotation.y = -c * 0.05 * guc;
+    if (ust.morphTargetInfluences) { ust.morphTargetInfluences[0] = Math.max(0, Math.max(...diz) - 0.045) * 11; ust.morphTargetInfluences[1] = Math.max(0, -Math.min(...diz) - 0.045) * 11; }
+  };
+  f.dik = () => { // ayakta duruşa döner
+    for (const i of [0, 1]) { f.bac[i].position.y = KALCA; f.bac[i].rotation.x = f.diz[i].rotation.x = f.ayak[i].rotation.x = f.kol[i].rotation.x = 0; }
+    beden.position.set(0, 0, 0); ust.morphTargetInfluences?.fill(0);
+  };
   f.dur = (t, faz = 0) => { beden.rotation.y = Math.sin(t * 0.4 + faz) * 0.04; beden.rotation.z = Math.sin(t * 0.55 + faz) * 0.008; beden.scale.y = 1 + Math.sin(t * 1.5 + faz) * 0.0025; };
   return f;
 }
@@ -403,8 +459,8 @@ export function golgeLeke(r = 0.6, a = 0.55) {
   m.position.y = 0.025; m.renderOrder = 1; return m;
 }
 // Şemsiye: yürüyen figürün eline (kol: -1 sol, 1 sağ) verilir.
-export const semsiye = (kol, renk = '#17151a') => ({ kol, parca: [[...uzuv([0, -0.56, 0.08], [0, -0.28, 0.98], 0.009, 0.009), '#2a1c12'], [torna([[0.0, 0.24], [0.1, 0.225], [0.3, 0.16], [0.48, 0.05], [0.56, -0.02]], 16), mt(0, -0.3, 0.92, 1, 1, 1, 1.28), renk]] });
-export const canta = (kol, renk = '#4a2f1e') => ({ kol, parca: [[new T.BoxGeometry(0.09, 0.26, 0.38), mt(0, -0.74, 0.07), renk], [new T.TorusGeometry(0.05, 0.009, 6, 12), mt(0, -0.61, 0.07, 1, 1, 1, 0, PI / 2), '#1a110c']] });
+export const semsiye = (kol, renk = '#17151a') => ({ kol, bukuk: true, salinim: 0.06, parca: [[...uzuv([kol * -0.035, -0.2, 0.26], [kol * -0.09, 0.8, 0.12], 0.009, 0.009), '#2a1c12'], [torna([[0, 0.24], [0.1, 0.225], [0.3, 0.16], [0.48, 0.05], [0.56, -0.02]], 16), mt(kol * -0.08, 0.57, 0.13, 1, 1, 1, 0.12), renk]] });
+export const canta = (kol, renk = '#4a2f1e') => ({ kol, salinim: 0.45, parca: [[new T.BoxGeometry(0.09, 0.26, 0.38), mt(0, -0.74, 0.07), renk], [new T.TorusGeometry(0.05, 0.009, 6, 12), mt(0, -0.61, 0.07, 1, 1, 1, 0, PI / 2), '#1a110c']] });
 // Romandaki kemancı (s. 73): beyaz tuvalet, çıplak kollar, omzunda keman; sağ kol yayla birlikte gidip gelir.
 export function kemanci() {
   const beyaz = '#f4ecdf', ten = '#e0b896', f = { g: new T.Group() }, beden = new T.Group();
@@ -435,7 +491,7 @@ export function kemanci() {
 // Oturan dinleyici: bacaklar öne bükülü, kollar masada.
 export function oturan(o = {}) {
   const f = insan({ ...o, golge: false });
-  for (const [i, b] of f.bac.entries()) { b.rotation.x = -PI / 2 + 0.05; b.scale.y = 0.52; const s = i ? 1 : -1, d = new T.Mesh(kaynas([[...uzuv([0, 0, 0], [0, -0.44, 0.02], 0.06, 0.046), o.tip === 'kadin' ? '#8d6f5e' : o.pantolon || '#1f1c1b'], [kure(), mt(0, -0.46, 0.06, 0.042, 0.034, 0.11), '#14100e']]), KUMAS); d.position.set(s * 0.085, 0.47, 0.42); f.g.add(d); b.position.y = 0.52; }
+  for (const i of [0, 1]) { f.bac[i].position.y = 0.52; f.bac[i].rotation.x = -PI / 2 + 0.05; f.diz[i].rotation.x = PI / 2 - 0.05; }
   f.beden.scale.y = 0.985; f.beden.position.y = -0.4;
   for (const k of f.kol) k.rotation.x = -0.75;
   const dur = f.dur; f.dur = (t, z) => { dur(t, z); f.beden.position.y = -0.4; };

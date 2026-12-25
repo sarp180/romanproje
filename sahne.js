@@ -1,8 +1,8 @@
 // Dönemde Gez: Three.js ile sabit bakış noktalarından 360° incelenen 3B dönem sahnesi.
 // Sahne verisi data.js içindeki her durağın `donemSahnesi` alanından gelir;
 // her bakış noktasının `tur` alanı aşağıdaki BUILD tablosundan bir mekân kurar.
-import * as C from './canli.js?v=15';
-import { tabloCiz, tabloBoy, rng } from './tablo.js?v=15';
+import * as C from './canli.js?v=16';
+import { tabloCiz, tabloBoy, rng } from './tablo.js?v=16';
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
 // GLTFLoader 'three' adını index.html'deki import map ile aynı CDN dosyasına çözer (tek Three kopyası).
 const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
@@ -609,6 +609,7 @@ function kisi(o, x, z, ry = 0, y = G.zemin?.(x) ?? 0) {
 // a noktasından b noktasına yürür, varınca ara kadar bekleyip baştan başlar. iz: figürü izleyen işaret noktası.
 function yuruyen(o, a, b, { hiz = 1.1, faz = 0, ara = 6, iz, genlik } = {}) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), f = kisi(o, a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1])), zemin = G.zemin;
+  f.hazirla();
   G.canli.push((t) => {
     const s = (t * hiz + faz) % (L + ara), k = Math.min(s / L, 1);
     f.g.visible = s < L;
@@ -628,6 +629,7 @@ function duran(o, x, z, ry, y) {
 function gezinen(o, pts, { hiz = 0.7, bekle = 6, faz = 0 } = {}) {
   const n = pts.length, f = kisi(o, pts[0][0], pts[0][1], pts[0][2]), aci = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   const yol = pts.map((a, i) => { const b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, sure: L / hiz, ry: Math.atan2(b[0] - a[0], b[1] - a[1]) }; });
+  f.hazirla();
   const tam = yol.reduce((s, y) => s + y.sure + bekle, 0);
   G.canli.push((t) => {
     let q = (t + faz) % tam;
@@ -636,14 +638,14 @@ function gezinen(o, pts, { hiz = 0.7, bekle = 6, faz = 0 } = {}) {
       if (q < bekle) {
         f.g.position.set(y.a[0], 0, y.a[1]);
         f.g.rotation.y = q < bekle - 1 ? aci(yol[(i + n - 1) % n].ry, y.a[2], yumusa(q)) : aci(y.a[2], y.ry, yumusa(q - bekle + 1));
-        for (const u of [...f.bac, ...f.kol]) u.rotation.x = 0;
+        f.dik();
         return f.dur(t, i);
       }
       q -= bekle;
       if (q < y.sure) {
         const k = q / y.sure;
         f.g.position.set(y.a[0] + (y.b[0] - y.a[0]) * k, 0, y.a[1] + (y.b[1] - y.a[1]) * k); f.g.rotation.y = y.ry;
-        return f.yuru(t, hiz, 0.34);
+        return f.yuru(t, hiz, 0.34, yumusa(Math.min(q, y.sure - q) / 0.5));
       }
       q -= y.sure;
     }
@@ -1235,7 +1237,7 @@ function tabloIste(kind, tohum, bitti) {
   c.width = w; c.height = h; g.fillStyle = '#3a2c1e'; g.fillRect(0, 0, w, h);
   const no = kind === 'portre' ? 0 : 1 + (TABLO.sira++ % 2); // portre kendi işçisinde, ötekiler iki işçiye bölünür
   try {
-    const is = (TABLO.isci[no] ??= new Worker(new URL('./tablo.js?v=15', import.meta.url), { type: 'module' }));
+    const is = (TABLO.isci[no] ??= new Worker(new URL('./tablo.js?v=16', import.meta.url), { type: 'module' }));
     TABLO.bekleyen.set(kind, new Promise((tamam) => {
       const son = (resim) => { g.drawImage(resim, 0, 0); is.removeEventListener('message', al); is.removeEventListener('error', hata); TABLO.bekleyen.delete(kind); bitti(); tamam(); };
       const al = (e) => { if (e.data.kind === kind) son(e.data.resim || burada()); }, hata = () => son(burada());
@@ -2428,7 +2430,7 @@ const BUILD = {
       for (const y of [1.0, 1.14, 1.28]) for (const s of [-1, 1]) { const d = new T.Mesh(SPH, M.gold()); d.scale.setScalar(0.035); d.position.set(s * 0.07, y, 0.142); kapici.beden.add(d); }
       duran({ ...RAIF, kambur: 0.05 }, -6.5, -9.4, Math.atan2(-4.6, -4.4));
       yuruyen({ tip: 'kadin', palto: '#4a2430', sapka: 'klos', sapkaRenk: '#2a1620', elinde: C.semsiye(1) }, [-8.6, -52], [-8.8, 6], { hiz: 1.15, faz: 20 });
-      yuruyen({ palto: '#24242a', sapka: 'fotr', elinde: C.semsiye(0) }, [-7.9, -52.4], [-8.1, 6], { hiz: 1.15, faz: 20 });
+      yuruyen({ palto: '#24242a', sapka: 'fotr', elinde: C.semsiye(-1) }, [-7.9, -52.4], [-8.1, 6], { hiz: 1.15, faz: 20 });
       yuruyen({ palto: '#2a2626', sapka: 'fotr', elinde: C.semsiye(1) }, [9.6, -4], [9.6, -70], { hiz: 1.3, faz: 9 });
       yuruyen({ tip: 'kadin', palto: '#3a4450', sapka: 'klos', sapkaRenk: '#20303a', elinde: C.semsiye(1, '#3a1c22') }, [7, -26], [-7, -30], { hiz: 1.2, faz: 4, ara: 9 });
       ekle(C.yagmur(r, [-6, -8], 2600 * az()));
@@ -2862,7 +2864,7 @@ function zeytinlik() {
   const f = kisi({ gomlek: true, palto: '#efe6d2', pantolon: '#5e4b36', atki: '#efe6d2', boy: 0.95, golge: false }, 6.7, 5.7, 0, 0.15);
   f.g.rotation.set(-PI / 2, 1.05, 0, 'YXZ');
   for (const k of f.kol) k.rotation.set(-1.8, 0, 0);
-  f.bac[0].rotation.set(-0.5, 0, 0.16); f.bac[1].rotation.set(-0.08, 0, -0.05);
+  f.bac[0].rotation.set(-0.95, 0, 0.1); f.diz[0].rotation.x = 1.55; f.ayak[0].rotation.x = -0.35; f.bac[1].rotation.set(-0.08, 0, -0.05); // bir dizini kırmış
   for (const s of [-1, 1]) { // iki eliyle yüzünün üstünde tuttuğu açık kitap
     const kapak = new T.Mesh(BOX, M.paint('#8c2f26')), sayfa = new T.Mesh(BOX, M.paint('#f3ead2'));
     kapak.scale.set(0.2, 0.28, 0.012); sayfa.scale.set(0.18, 0.26, 0.02);
@@ -3007,7 +3009,7 @@ function peron() {
   const tren = hareketli(() => {
     loco(6.2, -21, -1.0);
     for (let k = 0; k < 3; k++) coach(6.2, -0.8 + k * 19.8, -1.0);
-    kiz = kisi({ tip: 'kadin', palto: '#a8323a', sapka: 'bere', sapkaRenk: '#f0e2c4', boy: 0.66, kambur: 0.3, golge: false }, 4.98, -2.8, -PI / 2, 0.94); // pencereden sarkan çocuk
+    kiz = kisi({ tip: 'kadin', palto: '#a8323a', sapka: 'bere', sapkaRenk: '#f0e2c4', boy: 0.66, kambur: 0.8, golge: false }, 4.87, -2.8, -PI / 2, 0.94); // pencereden sarkan çocuk
     ekle(C.duman(G.r, [
       { x: 6.2, y: 3.4, z: -25.4, n: 64, omur: 9, hiz: [-0.1, 2.0, 1.7], r0: 1.4, r1: 9.5, a: 1 },
       ...[-26.6, -23, -19.6].flatMap((z) => [-1, 1].map((s) => ({ x: 6.2 + s * 1.3, y: -0.4, z, n: 16, omur: 6, hiz: [s * 0.5, 0.45, 1.3], r0: 0.9, r1: 5.4, a: 0.7 }))),
@@ -3019,7 +3021,8 @@ function peron() {
     const u = Math.max(0, t - 7), s = u < 26 ? 0.055 * u * u : 0.055 * 676 + (u - 26) * 2.86, k = yumusa((s - 90) / -30 + 1);
     tren.position.z = -s; tren.visible = s < 210;
     kiz.dur(t); elSalla(kiz, 1, t * 1.15, 1);
-    raif.dur(t, 2); raif.g.rotation.y = Math.atan2(1.76, 4 - s); // gözü hep penceredeki çocukta elSalla(raif, 0, t, yumusa((t - 2.5) / 1.2) * k);
+    raif.dur(t, 2); raif.g.rotation.y = Math.atan2(1.76, 4 - s); // gözü hep penceredeki çocukta
+    elSalla(raif, 0, t, yumusa((t - 2.5) / 1.2) * k);
     an.set(3.1, 2.4, -7);
   });
   duran({ palto: '#22304a', pantolon: '#1c263a', sapka: 'kasket', sapkaRenk: '#a8221c', atki: '#22304a' }, -2.4, -13, 0.9); // hareket memuru
