@@ -34,7 +34,7 @@
  *      Başka bir baskı kullanılırsa sayfa numaraları ve kaynakca.birincil.baski alanı birlikte değiştirilmelidir.
  */
 window.STORYMAP = {
-  siteUrl: "https://sarp180.github.io/romanproje/",
+  siteUrl: "https://okudugunuyasa.vercel.app/",
   cartoKey: "",
 
   proje: {
