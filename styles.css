@@ -1,4 +1,3 @@
-/* ============ Tokens ============ */
 :root {
   --paper: #F7F4EF;
   --paper-deep: #EEE8DD;
@@ -21,7 +20,6 @@
   --nav-h: 4.25rem;
 }
 
-/* Poster her zaman açık temada basılır. */
 .poster-page {
   --paper: #310D13; --paper-deep: #260D12; --paper-raised: #3A1219;
   --ink: #F0E9DE; --ink-2: #D7C7B1; --ink-3: #B8A58F; --rule: #5A2A30; --accent: #D9BD83;
@@ -71,7 +69,6 @@ p { text-wrap: pretty; }
   fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* ============ Buttons ============ */
 .btn {
   display: inline-flex; align-items: center; gap: 0.5rem;
   min-height: 2.75rem; padding: 0 1rem;
@@ -87,7 +84,6 @@ p { text-wrap: pretty; }
 .btn-primary:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); }
 .btn-small { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.8125rem; }
 
-/* ============ App shell (mobile first) ============ */
 .app {
   display: grid;
   grid-template-rows: auto 42dvh 1fr auto;
@@ -125,7 +121,6 @@ p { text-wrap: pretty; }
   to { opacity: 1; transform: none; filter: none; }
 }
 
-/* ============ Stepper ============ */
 .stepper {
   grid-area: nav;
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.75rem;
@@ -176,7 +171,6 @@ p { text-wrap: pretty; }
 .step-ticks button.has-note .tl-note { opacity: 1; }
 .step-count { font: 500 0.75rem/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
-/* ============ Shared text ============ */
 .lede {
   font: 400 1.0625rem/1.7 var(--serif-text);
   color: var(--ink);
@@ -190,7 +184,6 @@ p { text-wrap: pretty; }
   border-top: 1px solid var(--ink);
 }
 
-/* ============ Cover ============ */
 .cover-title {
   font: 500 clamp(2.25rem, 1.6rem + 3.2vw, 3.5rem)/1.02 var(--serif-display);
   letter-spacing: -0.02em;
@@ -222,7 +215,6 @@ p { text-wrap: pretty; }
 .toc button:hover .toc-title { color: var(--accent); }
 .colophon { font: 400 0.8125rem/1.5 var(--sans); color: var(--ink-3); margin: 2rem 0 0; max-width: 52ch; }
 
-/* ============ Stop ============ */
 .stop-head {
   display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 1rem;
   margin-bottom: 1.5rem;
@@ -280,7 +272,6 @@ p { text-wrap: pretty; }
   margin: 0 0 1rem; max-width: 62ch;
 }
 
-/* Reading layers */
 .layers {
   display: flex; gap: 1.5rem;
   margin: 0 0 1.75rem;
@@ -318,7 +309,6 @@ p { text-wrap: pretty; }
 .cover-export { margin: 2rem 0 0; font: 400 0.8125rem/1.5 var(--sans); color: var(--ink-3); }
 .cover-export span { display: block; margin-top: 0.25rem; }
 
-/* Questions + notebook */
 .q-list { margin: 0 0 1.75rem; padding: 0; list-style: none; counter-reset: q; }
 .q-list li {
   counter-increment: q;
@@ -348,18 +338,15 @@ p { text-wrap: pretty; }
 .notebook-status { min-height: 1.25rem; margin: 0.5rem 0 0; font: 400 0.8125rem/1.4 var(--sans); color: var(--ink-3); }
 .notebook-status.is-error { color: var(--accent); }
 
-/* Sahne düğmeleri: durak başlığının hemen altında */
 .scene-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.625rem; margin: 0 0 1.75rem; }
 .scene-btn { justify-content: center; min-height: 3rem; padding: 0 0.875rem; background: var(--paper-raised); font-size: 0.9375rem; }
 .scene-btn-era { background: var(--ink); color: var(--paper); }
 .scene-btn-era:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
 
-/* Share / QR */
 .share { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .share-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .share-actions .btn { min-height: 3rem; }
 
-/* 360° viewer */
 .viewer {
   width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0;
   border: 0; background: var(--paper); color: var(--ink);
@@ -393,7 +380,6 @@ p { text-wrap: pretty; }
   .viewer-bar { grid-template-columns: 1fr auto auto; grid-template-areas: "head modes close"; }
 }
 
-/* Dönemde Gez */
 .period-tools { display: flex; gap: 0.5rem; }
 .period-tools .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .period-stage {
@@ -403,7 +389,6 @@ p { text-wrap: pretty; }
 .period-stage:active { cursor: grabbing; }
 .period-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .period-canvas { display: block; width: 100%; height: 100%; }
-/* Sinematik kenar kararması: sahnenin önünde, bilgi noktalarının arkasında */
 .period-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 60%, rgba(12,6,8,.22) 100%); }
 .period-fade { position: absolute; inset: 0; background: #120b0a; opacity: 0; pointer-events: none; }
 .period-spots { position: absolute; inset: 0; pointer-events: none; }
@@ -481,7 +466,6 @@ p { text-wrap: pretty; }
   .period .period-tools:not(:has(.btn:not([hidden]))) { display: none; }
 }
 
-/* Theme toggle */
 .masthead-actions { display: flex; gap: 0.5rem; flex: none; }
 .btn-icon { width: 2.75rem; padding: 0; justify-content: center; }
 .icon-sun { display: none; }
@@ -492,7 +476,7 @@ p { text-wrap: pretty; }
   margin-top: 1rem; padding: 1rem; border: 1px solid var(--rule); background: var(--paper-raised);
 }
 .qr-panel[hidden] { display: none; }
-.qr { width: 168px; height: 168px; outline: 8px solid #F7F4EF; } /* QR açık zeminde kalır ki her temada okunsun */
+.qr { width: 168px; height: 168px; outline: 8px solid #F7F4EF; }
 .qr img, .qr canvas { display: block; width: 100%; height: auto; }
 .qr-info p { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--ink-2); }
 .qr-url { font: 400 0.75rem/1.4 var(--sans); color: var(--ink-3) !important; word-break: break-all; }
@@ -502,7 +486,6 @@ p { text-wrap: pretty; }
   .qr-panel { grid-template-columns: 1fr; justify-items: start; }
 }
 
-/* ============ Map styling ============ */
 .leaflet-container { background: var(--paper-deep); font-family: var(--sans); }
 .leaflet-tile-pane { filter: sepia(0.22) saturate(0.8) contrast(0.96); }
 .tiles-fallback { filter: grayscale(1) contrast(0.78) brightness(1.12); }
@@ -557,7 +540,6 @@ p { text-wrap: pretty; }
 .archive-place { font: 500 0.9375rem/1.2 var(--serif-display); }
 .archive-time { font: 400 0.75rem/1.3 var(--sans); color: var(--ink-3); }
 
-/* ============ Telefon: kompakt harita, geniş okuma alanı ============ */
 .map-toggle { display: none; }
 @media (max-width: 767px) {
   .app { grid-template-rows: auto 200px 1fr auto; transition: grid-template-rows .35s var(--ease-out); }
@@ -587,7 +569,6 @@ p { text-wrap: pretty; }
 }
 [data-theme="dark"] .map-toggle { background: var(--paper); }
 
-/* ============ Desktop ============ */
 @media (min-width: 960px) {
   .app {
     grid-template-columns: minmax(420px, 34rem) 1fr;
@@ -602,8 +583,6 @@ p { text-wrap: pretty; }
   .story { padding-top: 2.5rem; }
 }
 
-/* ============ Açılış sekansı ============ */
-/* Metinlerin giriş-çıkış hareketi app.js'te Web Animations ile yapılır (yalnızca transform ve opacity). */
 .intro {
   position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; overflow: hidden; cursor: pointer;
@@ -647,7 +626,6 @@ p { text-wrap: pretty; }
 @keyframes intro-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes intro-breathe { 50% { opacity: 0.55; } }
 
-/* Sağa sola süzülen sarı metin: ekranda her an yalnızca bir tane */
 .intro-drift {
   position: absolute; left: 50%; margin: 0; box-sizing: border-box;
   width: min(36rem, calc(100% - 3rem)); padding: 0 1rem;
@@ -656,7 +634,6 @@ p { text-wrap: pretty; }
   font: italic 400 clamp(1.25rem, 0.95rem + 1.3vw, 2rem)/1.35 var(--serif-display);
 }
 
-/* Ortada sırayla gelen cümleler */
 .intro-line {
   position: absolute; left: 50%; top: 50%; z-index: 2; margin: 0; box-sizing: border-box;
   width: min(42rem, calc(100% - 3rem)); padding: 0 1rem;
@@ -666,15 +643,12 @@ p { text-wrap: pretty; }
 }
 .intro-line.is-final { font: 500 clamp(2.25rem, 1.3rem + 4.4vw, 4.5rem)/1.04 var(--serif-display); font-style: normal; letter-spacing: -0.02em; width: min(14ch, calc(100% - 3rem)); }
 
-/* ============ Dijital müze katmanı ============ */
-/* Arşiv dokusu: koyu temada çok hafif kâğıt grenı */
 [data-theme="dark"] body::before {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .app { position: relative; z-index: 1; }
 
-/* Durak dosya etiketi: olay numarası, şehir, tarih damgası */
 .stop-file {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.875rem;
   margin: 0 0 1.25rem; padding-bottom: 0.625rem; border-bottom: 1px solid var(--gold-line);
@@ -686,7 +660,6 @@ p { text-wrap: pretty; }
   color: var(--ink-2); letter-spacing: 0.02em;
 }
 
-/* Metin türü etiketleri: alıntı, yorum ve bilgi birbirinden ayrılır */
 .src-tag {
   display: inline-block; margin-bottom: 0.5rem; padding: 0.1875rem 0.5rem;
   border: 1px solid currentColor; border-radius: 2px;
@@ -699,7 +672,6 @@ p { text-wrap: pretty; }
 .quote .src-tag { position: absolute; top: 0.25rem; right: 0; }
 .context .src-tag { display: table; }
 
-/* Olaydaki karakterler */
 .stop-people { margin: -0.5rem 0 1.75rem; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .stop-people summary {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.625rem; min-height: 2.75rem; padding: 0.75rem 1.5rem 0.75rem 0;
@@ -713,7 +685,6 @@ p { text-wrap: pretty; }
 .stop-people li span { font: 400 0.8125rem/1.4 var(--sans); color: var(--ink-3); }
 .label { font: 500 0.75rem/1.3 var(--sans); color: var(--ink-3); }
 
-/* Sonraki olaya köprü */
 .next-stop { margin: 2.25rem 0 0; padding: 1.125rem 0 0; border-top: 1px solid var(--gold-line); }
 .next-label { margin: 0 0 0.625rem; font: 500 0.75rem/1.3 var(--sans); color: var(--gold); }
 .next-go {
@@ -729,7 +700,6 @@ p { text-wrap: pretty; }
 .next-move { font: 400 0.8125rem/1.4 var(--sans); color: var(--ink-3); }
 .next-stop.is-end .next-text { margin: 0 0 1rem; font: 400 1rem/1.6 var(--serif-text); color: var(--ink-2); }
 
-/* Kapak: karakter kartları */
 .section-note { margin: -0.5rem 0 1.25rem; font: 400 0.8125rem/1.5 var(--sans); color: var(--ink-3); max-width: 60ch; }
 .people-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.875rem; }
 .person {
@@ -752,7 +722,6 @@ p { text-wrap: pretty; }
 }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
 
-/* Kapak: kaynakça */
 .sources-list { margin: 0 0 1.5rem; border-top: 1px solid var(--rule); }
 .sources-list > div { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--rule); }
 .sources-list dt { font: 500 0.75rem/1.5 var(--sans); color: var(--ink-3); }
@@ -765,11 +734,9 @@ p { text-wrap: pretty; }
 .types .src-tag { margin: 0 0.5rem 0 0; }
 @media (max-width: 520px) { .sources-list > div { grid-template-columns: 1fr; gap: 0.25rem; } }
 
-/* İlerleme çizelgesi: gezilen altın dolu, aktif vurgu halkalı, gezilmeyen boş */
 .step-ticks button.is-visited .tl-node { background: var(--gold); border-color: var(--gold); }
 .step-ticks button.is-active .tl-node { background: var(--accent); border-color: var(--accent); }
 
-/* Harita: işaretçi ipucu, aktif nabız, şehir seçici, yolculuk işareti */
 .pin-tip {
   padding: 0.375rem 0.625rem; border: 1px solid var(--ink); border-radius: 2px; box-shadow: none;
   background: var(--paper); color: var(--ink); font: 500 0.8125rem/1.3 var(--serif-display); white-space: nowrap;
@@ -808,7 +775,6 @@ p { text-wrap: pretty; }
 .journey-line { width: 3rem; height: 1px; background: var(--accent); position: relative; }
 .journey-line::after { content: ""; position: absolute; right: -1px; top: -3px; width: 7px; height: 7px; border-top: 1px solid var(--accent); border-right: 1px solid var(--accent); transform: rotate(45deg); }
 
-/* Dönem gezisi: bakış noktaları */
 .period-points { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.5rem; }
 .period-points button {
   display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; padding: 0 0.75rem 0 0.375rem;
@@ -828,11 +794,9 @@ p { text-wrap: pretty; }
   .app:not(.map-open) .city-bar { display: none; }
 }
 
-/* Kartlarda hafif hareket */
 .toc button { transition: padding-left .35s var(--ease-out); }
 .toc button:hover { padding-left: 0.375rem; }
 
-/* ============ Poster ============ */
 .poster-open { overflow: hidden; }
 .poster-view {
   position: fixed; inset: 0; z-index: 1000;
@@ -917,7 +881,6 @@ p { text-wrap: pretty; }
   margin-top: 2cqi; font: 400 1.1cqi/1.3 var(--sans); color: var(--ink-3);
 }
 
-/* ============ Print ============ */
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { height: auto; background: var(--paper); }
@@ -931,7 +894,6 @@ p { text-wrap: pretty; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* ============ Editoryal katman: bordo, altın vurgu, metin tabanlı gezinme ============ */
 [data-theme="dark"] {
   --paper: #310D13;
   --paper-deep: #260D12;
@@ -949,7 +911,6 @@ p { text-wrap: pretty; }
 :root { --terra: #9E3B24; }
 [data-theme="dark"] body::before { opacity: .035; }
 
-/* Başlıklar: büyük, ince, zarif */
 .cover-title { font-weight: 500; font-size: clamp(2.75rem, 1.9rem + 4vw, 4.5rem); line-height: .98; letter-spacing: -0.01em; }
 .cover-byline { font-size: 1.375rem; color: var(--ink-2); }
 .stop-title { font-weight: 500; font-size: clamp(2rem, 1.5rem + 2.2vw, 2.875rem); line-height: 1.04; letter-spacing: -0.005em; }
@@ -970,7 +931,6 @@ p { text-wrap: pretty; }
 .toc-num { color: var(--gold); font-size: 1.75rem; font-weight: 300; }
 .lede { color: var(--ink-2); }
 
-/* Düğmeler: çerçevesiz, metin tabanlı; ince alt çizgi ve hafif ok hareketi */
 .btn, .btn-ghost, .btn-primary, .scene-btn, .scene-btn-era {
   border: 0; border-radius: 0; background: none; color: var(--ink);
   padding: 0 0.25rem; gap: 0.5rem;
@@ -992,12 +952,10 @@ p { text-wrap: pretty; }
 .scene-actions { display: flex; flex-wrap: wrap; gap: 0.25rem 2rem; justify-content: flex-start; }
 .scene-btn { justify-content: flex-start; min-height: 2.75rem; font-size: 0.9375rem; }
 
-/* Segment seçiciler: metin sekmeleri */
 .seg { border: 0; gap: 1.25rem; }
 .seg span { background: none !important; border: 0 !important; padding: 0 0.125rem; color: var(--ink-3); border-bottom: 1px solid transparent !important; }
 .seg input:checked + span { color: var(--gold); border-bottom-color: var(--gold) !important; }
 
-/* Kartlar yerine ince çizgiler */
 .person { border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; padding: 1.75rem 0 0.5rem; }
 .person:hover { border-color: var(--gold-line); }
 .people-list { gap: 1.25rem; }
@@ -1020,14 +978,12 @@ p { text-wrap: pretty; }
 .notebook { background: transparent; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 .notebook:focus { box-shadow: none; border-bottom-color: var(--gold); }
 
-/* Üst ve alt çubuk */
 .masthead { border-bottom-color: var(--rule); }
 .masthead-book:hover .masthead-title { color: var(--gold); }
 .step-ticks button.is-visited .tl-node { background: var(--gold); border-color: var(--gold); }
 .step-ticks button.is-active .tl-node { background: var(--terra); border-color: var(--terra); }
 [data-theme="dark"] .step-ticks button.is-active .tl-node { background: #E39A7E; border-color: #E39A7E; }
 
-/* Harita: antrasit, sade kontroller, altın ve kiremit işaretçiler */
 [data-theme="dark"] .leaflet-container { background: #1D1B1A; }
 [data-theme="dark"] .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) sepia(0.35) saturate(0.7) brightness(0.78) contrast(0.95); }
 .leaflet-bar { border: 0 !important; }
@@ -1063,7 +1019,6 @@ p { text-wrap: pretty; }
 .pin-tip { border: 0; background: #260D12; color: #F0E9DE; font-size: 1rem; font-weight: 500; }
 .pin-tip-no { color: #D9BD83; }
 
-/* Ferahlık: masaüstünde daha geniş okuma payı */
 @media (min-width: 1024px) {
   :root { --pad: clamp(2rem, 3.2vw, 3.25rem); }
   .stop-head { margin-bottom: 2.25rem; }
@@ -1084,7 +1039,6 @@ p { text-wrap: pretty; }
 .intro-skip:hover { text-decoration-color: #D9BD83; }
 .intro-title { font-size: clamp(3rem, 1.8rem + 5.6vw, 5.75rem); line-height: .98; }
 
-/* Harita işaretçileri: bordo palet, ince altın halka */
 .pin {
   min-width: 2.125rem; height: 2.125rem; padding: 0 0.5rem;
   border: 1px solid rgba(217,189,131,.55); outline: 0;
@@ -1106,21 +1060,18 @@ p { text-wrap: pretty; }
 .step-ticks button.is-active .tl-node,
 [data-theme="dark"] .step-ticks button.is-active .tl-node { background: #7A1F2D; border-color: #D9BD83; }
 
-/* Dokunma ve tıklamada beliren vurgu kutuları gizli; klavye odağı görünür kalır */
 *, .leaflet-container, .leaflet-container a { -webkit-tap-highlight-color: transparent; }
 :focus:not(:focus-visible) { outline: none; }
 .period-stage:focus:not(:focus-visible) { box-shadow: none; }
 .leaflet-marker-icon:focus { outline: none; }
 .leaflet-marker-icon:focus-visible .pin { box-shadow: 0 0 0 2px #260D12, 0 0 0 4px #D9BD83; }
 
-/* Poster: bordo ve altın; harita koyu, QR okunabilsin diye krem zeminde */
 .poster-page .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) sepia(0.35) saturate(0.7) brightness(0.78) contrast(0.95); }
 .poster-page .p-head, .poster-page .p-grid { border-color: var(--gold-line); }
 .poster-page .p-map { border-color: var(--gold-line); }
 .poster-page .p-num { color: var(--gold); font-weight: 300; }
 .p-qr { background: #F0E9DE; padding: 0.6cqi; box-sizing: content-box; }
 
-/* Dönem sahnesi: daha küçük bilgi noktaları ve kartlar */
 .spot { padding: 4px; margin: -22px 0 0 -22px; }
 .spot-mark { width: 36px; height: 36px; }
 .spot-mark .icon { width: 1rem; height: 1rem; }
@@ -1142,7 +1093,6 @@ p { text-wrap: pretty; }
   .period-card-fig { max-width: 9rem; }
 }
 
-/* ============ Yükleme ve yedek durumlar ============ */
 .period-loading {
   position: absolute; inset: 0; z-index: 2; margin: 0; display: grid; place-items: center;
   background: #260D12; color: #F3E6C8; font: italic 400 1.5rem/1.3 var(--serif-display);
@@ -1151,14 +1101,12 @@ p { text-wrap: pretty; }
 .map-missing { margin: 0; padding: 2rem var(--pad); max-width: 40ch; font: 400 0.9375rem/1.6 var(--sans); color: var(--ink-2); }
 .map-toggle[hidden] { display: none; }
 .qr-missing { height: auto; font: 400 0.75rem/1.4 var(--sans); overflow-wrap: anywhere; outline: 0; }
-/* Kısa ekranlı telefonlarda okuma alanına yer aç */
 @media (max-width: 767px) and (max-height: 640px) {
   .app { grid-template-rows: auto 132px 1fr auto; }
   .archive-label { display: none; }
   .app:not(.map-open) .leaflet-control-zoom { display: none; }
 }
 
-/* ============ Romandan bir an: sahne altyazısı ve altın işaret ============ */
 .period-moment {
   position: absolute; left: 50%; bottom: 1.5rem; width: min(38rem, calc(100% - 2rem)); margin: 0; transform: translate(-50%, 10px);
   padding: 0.875rem 1.25rem 1rem; text-align: center; color: #F6ECD6; pointer-events: none; opacity: 0; visibility: hidden;

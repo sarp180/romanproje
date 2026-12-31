@@ -1,38 +1,3 @@
-/*
- * ROMAN VERİSİ — Yeni bir roman için yalnızca bu dosyayı değiştirin.
- * Harita rotası, durak sayısı, QR kodlar ve sergi posteri buradan otomatik üretilir.
- *
- * Alanlar:
- *  siteUrl     : Sitenin yayınlandığı adres (ör. "https://kullanici.github.io/romanproje/").
- *                Boş bırakılırsa QR kodlar sayfanın açıldığı adresi kullanır.
- *  cartoKey    : CARTO Positron harita altlığı için ücretsiz anahtar (https://carto.com/basemaps/apikey).
- *                Boşsa OpenStreetMap altlığı sade/soluk tonda kullanılır.
- *  kitap.kunye : Kapaktaki künye şeridi (dönemler ve kısa okuma rehberi).
- *  theme       : Durağın edebî teması; durak başlığının üstünde görünür (ör. "Yabancılaşma").
- *  donemSahnesi: "Dönemde Gez" 3B sahnesi. Her bakış noktası (noktalar[]) ayrı bir mekândır:
- *                tur: ulus | kasaba | park | cadde | galeri | kabare | gar  (sahne.js içindeki mekân kurgusu)
- *                yakin / zeytin / gece / peron: aynı türün farklı hâli
- *                bilgiler[]: { nesne (mekândaki nokta adı), baslik, aciklama,
- *                              gorsel: { src, aciklama, kaynak, sayfa } }  (isteğe bağlı arşiv fotoğrafı)
- *                an: { baslik, sayfa, metin }  (sahnede canlandırılan roman anı; açılışta altyazı, sahnede altın işaret olarak görünür)
- *                gecisler[]: { hedef (nokta sırası), nesne, etiket }
- *                pano: { src, kaynak }  (isteğe bağlı: başlangıçta bir sergi panosuna doku olarak konan dönem fotoğrafı)
- *                Dış adresteki görsel için CORS izni gerekir; en sağlamı fotoğrafı depoya (ör. arsiv/) koymaktır.
- *  koordinat   : [enlem, boylam]
- *  streetViewEmbedUrl: Site içinde açılan 360° sokak görünümünün gömme adresi.
- *                Google Haritalar'da sokak görünümünü aç > Paylaş > "Harita yerleştirin" > src="..." içindeki adres.
- *                Boşsa koordinata en yakın sokak görünümü kullanılır. "Uydu" sekmesi her zaman koordinattan üretilir.
- *  zoom        : Durağa geçince haritanın yakınlaşma düzeyi (5 = ülke, 15 = sokak)
- *  konumNotu   : Romanda kesin adresi verilmeyen mekânlar için açıklama (boş bırakılabilir)
- *  literaryAnalysis : Metindeki mekân — yazarın mekânı kurgulama biçimi ve karakter psikolojisine etkisi.
- *  historicalContext: Gerçek mekân — dönemin tarihsel ve kentsel dokusu.
- *  alinti.kaynak: Sayfa numarası baskıya göre değişir; kendi baskınızla karşılaştırıp ekleyin (ör. "s. 54, YKY 2023").
- *  gorsel.not  : Görseli bulacak kişiye not (sitede gösterilmez).
- *  gorsel.src  : İsteğe bağlı görsel yolu (ör. "gorseller/berlin.jpg"). Boşsa açıklama, levha olarak gösterilir.
- *
- * NOT: Alıntılar ve sayfa numaraları romanın 1943 tarihli ilk baskısıyla (Vikikaynak taraması) karşılaştırıldı.
- *      Başka bir baskı kullanılırsa sayfa numaraları ve kaynakca.birincil.baski alanı birlikte değiştirilmelidir.
- */
 window.STORYMAP = {
   siteUrl: "https://okudugunuyasa.vercel.app/",
   cartoKey: "",
@@ -57,11 +22,6 @@ window.STORYMAP = {
       "Ankara'da sıradan bir memur sanılan Raif Efendi'nin defteri, okurunu Edremit Körfezi'nden enflasyon yıllarının Berlin'ine uzanan bir yolculuğa çıkarır. Bu harita, defterin sayfalarında geçen mekânları sırasıyla izler: her durakta bölümün özeti, romandan bir alıntı ve senin cevaplayacağın sorular var."
   },
 
-  /* Açılış sekansı: site ilk açıldığında oynar (durak bağlantısıyla gelindiğinde atlanır).
-   *  baslik  : koyu kırmızı ilk ekrandaki büyük yazı.
-   *  kayanlar: sağa ya da sola süzülerek geçen sarı metinler. yon: "saga" | "sola"
-   *  ortada  : ekranın ortasında sırayla gelen cümleler; sonuncusundan sonra ekran kararır ve 1. durak açılır.
-   *  sure    : bir kayan metnin geçiş süresi ve bir orta cümlenin tam görünür kaldığı süre (ms). Metinler hep sırayla, tek tek gelir. */
   introSequence: {
     baslik: "Okuduğunu Yaşamaya Var Mısın?",
     kayanlar: [
@@ -83,8 +43,6 @@ window.STORYMAP = {
     sure: { kayan: 4000, cumle: 2000 }
   },
 
-  /* Karakterler: yalnızca durak özetlerinde geçen kişiler ve oradaki bilgiler. duraklar: göründükleri olay numaraları.
-   * Kaynakça: sitede kullanılan kaynaklar. Alıntı sayfa numaraları "baski" alanındaki baskıya aittir. */
   karakterler: [
     {
       id: "raif", ad: "Raif Efendi", rol: "Defterin yazarı",

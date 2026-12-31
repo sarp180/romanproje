@@ -1,10 +1,6 @@
-// Dönemde Gez: Three.js ile sabit bakış noktalarından 360° incelenen 3B dönem sahnesi.
-// Sahne verisi data.js içindeki her durağın `donemSahnesi` alanından gelir;
-// her bakış noktasının `tur` alanı aşağıdaki BUILD tablosundan bir mekân kurar.
-import * as C from './canli.js?v=16';
-import { tabloCiz, tabloBoy, rng } from './tablo.js?v=16';
+import * as C from './canli.js?v=18';
+import { tabloCiz, tabloBoy, rng } from './tablo.js?v=18';
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
-// GLTFLoader 'three' adını index.html'deki import map ile aynı CDN dosyasına çözer (tek Three kopyası).
 const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s) => document.querySelector(s);
@@ -17,15 +13,15 @@ let T, renderer, scene, camera, sky, clock, raf = 0, maxAniso = 4;
 let BOX, CYL, CYL5, CYL6, SPH, HEMI, CONE, ARCH, POINTED, PLANE, TORUS, CROWNS, CORES, LEAF, UP, pmrem;
 let TAPER, BASE, LANT, HEXCONE, LIMB;
 const ENVS = new Map();
-let S = null; // açık sahnenin durumu
-let shown = null; // sahneye ekli dünya (duraklar arasında da yalnızca bir tane)
-let bright = false; // "Sahneyi aydınlat" düğmesi: projeksiyon ve gün ışığı için
-try { bright = localStorage.getItem('storymap:sahne-aydinlik') === '1'; } catch { /* depolama kapalı */ }
-let G = null; // kurulmakta olan dünya
+let S = null;
+let shown = null;
+let bright = false;
+try { bright = localStorage.getItem('storymap:sahne-aydinlik') === '1'; } catch {}
+let G = null;
 const WORLDS = new Map();
-const MODELS = new Map(); // hazır model kaynakları (assets/modeller, CC0), sahneler arasında paylaşılır
+const MODELS = new Map();
 let gltf = null;
-let basamak = 0, pxTam = 1, olcum = []; // görüntü kalitesi basamağı (yavaş ekran kartında kendiliğinden düşer)
+let basamak = 0, pxTam = 1, olcum = [];
 let anZaman = 0;
 
 export async function openScene(stop, ctx) {
@@ -37,7 +33,6 @@ export async function openScene(stop, ctx) {
     motion: false, q: null, spots: [], near: new Set(), cardAuto: null, busy: false, world: null
   };
   $('#period-title').textContent = stop.baslik;
-  // Bakış noktaları arasında doğrudan geçiş; gezilen noktalar işaretlenir.
   S.seen = new Set();
   const nav = $('#period-points');
   if (nav) nav.replaceChildren(...stop.donemSahnesi.noktalar.map((p, i) => {
@@ -55,19 +50,18 @@ export async function openScene(stop, ctx) {
   resize();
   $('#period-stage').focus();
   try {
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // yükleniyor yazısı, sahne kurulumu başlamadan çizilsin
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
     await showPoint(0, false);
   } catch (err) {
     if (S === me) dlg.close();
     throw err;
   }
-  if (S !== me || !dlg.open) return; // yüklenirken kapatıldı
+  if (S !== me || !dlg.open) return;
   clock.getDelta();
-  S.acilis = reduceMotion ? 0 : 1; // açılışta kamera yavaşça yerine oturur
+  S.acilis = reduceMotion ? 0 : 1;
   loop();
   loading.hidden = true;
 }
-// Sahneden çıkan dünyanın gölge dokularını bırakır; geri dönülürse yeniden çizilir. Telefonda belleğin dolmasını önler.
 function dropShadows(W) {
   W.group.traverse((o) => {
     if (!o.isLight || !o.shadow?.map) return;
@@ -77,28 +71,26 @@ function dropShadows(W) {
 }
 function setBright(on) {
   bright = on;
-  try { localStorage.setItem('storymap:sahne-aydinlik', on ? '1' : '0'); } catch { /* depolama kapalı */ }
+  try { localStorage.setItem('storymap:sahne-aydinlik', on ? '1' : '0'); } catch {}
   $('#period-light').setAttribute('aria-pressed', on);
   if (S?.world) applyExposure(S.world.env);
 }
 const applyExposure = (env) => { renderer.toneMappingExposure = env.exposure * (bright ? 1.8 : 1); };
 
-// ---------- Kurulum ----------
 function setup() {
   const canvas = $('#period-canvas');
   const small = innerWidth < 760;
-  // Menzil sisi, her pikselde: sis bakış eksenindeki derinliğe değil gerçek uzaklığa bağlı, kamera dönünce zemin tonu değişmez.
   for (const k of ['fog_pars_vertex', 'fog_pars_fragment']) T.ShaderChunk[k] = T.ShaderChunk[k].replace('varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogPos;');
   T.ShaderChunk.fog_vertex = T.ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\n\tvFogPos = mvPosition.xyz;');
   T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replaceAll('vFogDepth', 'length( vFogPos )');
-  renderer = new T.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true }); // kenar yumuşatma canli.js'teki görüntü hattında
+  renderer = new T.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true });
   const kart = renderer.getContext(), bilgi = kart.getExtension('WEBGL_debug_renderer_info');
-  if (/swiftshader|llvmpipe|basic render|software/i.test(kart.getParameter(bilgi ? bilgi.UNMASKED_RENDERER_WEBGL : kart.RENDERER))) basamak = KALITE.length - 1; // ekran kartı yok: en hafif kaliteyle başlanır
-  pxTam = small ? Math.min(devicePixelRatio, 1.5) : Math.min(Math.max(devicePixelRatio, 1.25), 2); // masaüstünde hafif süper örnekleme: kenarlar keskin
+  if (/swiftshader|llvmpipe|basic render|software/i.test(kart.getParameter(bilgi ? bilgi.UNMASKED_RENDERER_WEBGL : kart.RENDERER))) basamak = KALITE.length - 1;
+  pxTam = small ? Math.min(devicePixelRatio, 1.5) : Math.min(Math.max(devicePixelRatio, 1.25), 2);
   renderer.setPixelRatio(pxTam * KALITE[basamak][1]);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.shadowMap.autoUpdate = false; // sahne durağan: gölgeler dünya değişince bir kez çizilir
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   maxAniso = renderer.capabilities.getMaxAnisotropy();
   C.kur(T);
@@ -116,17 +108,17 @@ function setup() {
   CONE = new T.ConeGeometry(0.5, 1, 16);
   CYL5 = null;
   ARCH = new T.CylinderGeometry(0.5, 0.5, 1, 18, 1, false, PI / 2, PI).rotateX(PI / 2);
-  CROWNS = [1, 2, 3].map((k) => blob(k)); CORES = [1, 2, 3].map((k) => blob(k, 8, 6)); // CORES: yaprakların arkasında kalan az ayrıntılı iç hacim
+  CROWNS = [1, 2, 3].map((k) => blob(k)); CORES = [1, 2, 3].map((k) => blob(k, 8, 6));
   const ys = new T.Shape(); ys.moveTo(-0.5, 0); ys.quadraticCurveTo(0, 0.46, 0.5, 0); ys.quadraticCurveTo(0, -0.46, -0.5, 0);
   LEAF = new T.ShapeGeometry(ys, 4).rotateX(-PI / 2);
   PLANE = new T.PlaneGeometry(1, 1);
   TORUS = new T.TorusGeometry(0.5, 0.1, 8, 24);
-  TAPER = new T.CylinderGeometry(0.035, 0.05, 1, 12);      // incelen fener direği
-  BASE = new T.CylinderGeometry(0.4, 0.5, 1, 16);           // kaide
-  LANT = new T.CylinderGeometry(0.3, 0.2, 1, 6, 1, true);   // aşağı daralan altıgen fener camı
+  TAPER = new T.CylinderGeometry(0.035, 0.05, 1, 12);
+  BASE = new T.CylinderGeometry(0.4, 0.5, 1, 16);
+  LANT = new T.CylinderGeometry(0.3, 0.2, 1, 6, 1, true);
   HEXCONE = new T.ConeGeometry(0.5, 1, 6);
-  LIMB = new T.CylinderGeometry(0.6, 1, 1, 8).translate(0, 0.5, 0); // tabanından büyüyen dal
-  const sh = new T.Shape(); // sivri kemer
+  LIMB = new T.CylinderGeometry(0.6, 1, 1, 8).translate(0, 0.5, 0);
+  const sh = new T.Shape();
   sh.moveTo(-0.5, 0); sh.quadraticCurveTo(-0.5, 0.62, 0, 0.95); sh.quadraticCurveTo(0.5, 0.62, 0.5, 0); sh.lineTo(-0.5, 0);
   POINTED = new T.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.5);
   pmrem = new T.PMREMGenerator(renderer);
@@ -145,19 +137,19 @@ function setup() {
       void main(){
         vec3 d = normalize(vP), sd = normalize(sun); float h = d.y, s = max(dot(d, sd), 0.0), cov = 0.0;
         vec2 yon = normalize(sd.xz + 1e-4);
-        vec3 ufuk = mix(anti, hor, smoothstep(0.05, 0.95, 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), yon))); // güneşin karşı ufku daha soğuk
+        vec3 ufuk = mix(anti, hor, smoothstep(0.05, 0.95, 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), yon)));
         vec3 c = h > 0.0 ? mix(ufuk, top, 1.0 - exp(-h * 3.4)) : mix(ufuk, bot, pow(-h, 0.35));
         if (h > 0.0) {
           if (yildiz > 0.0) {
             vec3 q = d * 170.0, id = floor(q); float r = h31(id);
             if (r > 0.991) { float p = (r - 0.991) * 111.0; c += yildiz * vec3(0.85, 0.92, 1.1) * smoothstep(0.3, 0.0, length(fract(q) - 0.5)) * (0.3 + p) * (0.7 + 0.3 * sin(uT * (1.2 + p * 3.0) + r * 9000.0)) * smoothstep(0.03, 0.3, h); }
           }
-          if (ay > 0.0) { // hilal
+          if (ay > 0.0) {
             vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), sd)), y = cross(sd, x); vec2 m = vec2(dot(d, x), dot(d, y)) / 0.034;
             float dis = smoothstep(1.0, 0.94, length(m)), ic = smoothstep(0.96, 1.04, length(m - vec2(0.42, 0.24)));
             if (s > 0.9) c += ay * (vec3(1.0, 0.94, 0.8) * dis * (ic * 3.0 + 0.035) + vec3(0.5, 0.62, 0.8) * pow(s, 260.0) * 0.22);
           }
-          if (cloud > 0.0) { // rüzgârla süzülen, güneş tarafından aydınlanan bulutlar
+          if (cloud > 0.0) {
             vec2 uv = d.xz / (h + 0.16) * 1.3 + uT * vec2(0.007, 0.003), w = vec2(fbm(uv * 0.7 + 3.1), fbm(uv * 0.7 + 9.2));
             float q = fbm(uv + w * 0.9), q2 = fbm(uv + w * 0.9 + yon * 0.2);
             cov = smoothstep(0.66 - cloud * 0.4, 0.92 - cloud * 0.32, q) * smoothstep(0.0, 0.12, h);
@@ -227,8 +219,6 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 
-// ---------- Bakış: sabit konumdan 360° ----------
-// Kamera bakış noktasında sabit durur; yalnızca baş çevrilir (sürükleme, ok tuşları, telefon hareketi) ve yakınlaşılır.
 const FOV_MIN = 30, FOV_MAX = 80, PITCH = 1.3;
 function loop() {
   raf = requestAnimationFrame(loop);
@@ -239,7 +229,6 @@ function loop() {
     C.HAVA.uT.value += dt; W.t += dt;
     for (const f of W.canli) f(W.t, dt);
   }
-  // Açılışta hafif süzülme, sonrasında nefes alır gibi belli belirsiz bir salınım
   S.acilis = Math.max(0, S.acilis - dt / (S.drag || S.keys.size ? 0.5 : 3.6));
   const e = S.acilis * S.acilis * (3 - 2 * S.acilis), n = reduceMotion ? 0 : 1, u = C.HAVA.uT.value;
   camera.position.copy(S.pos);
@@ -251,24 +240,22 @@ function loop() {
   placeSpots();
   if (!document.hidden && !S.busy && performance.now() - S.acildi > 1500) olc(ham);
 }
-const KALITE = [[2, 1], [1, 1], [1, 0.75], [0, 0.65], [0, 0.5]]; // [efekt düzeyi, çözünürlük çarpanı]
+const KALITE = [[2, 1], [1, 1], [1, 0.75], [0, 0.65], [0, 0.5]];
 function ciz() {
   sky.position.copy(camera.position);
   C.ciz(renderer, scene, camera, S.world.env, renderer.toneMappingExposure, KALITE[basamak][0]);
 }
-// Kareler gecikiyorsa önce yansımadan, sonra çözünürlükten ve parlamadan vazgeçilir; sahne akıcı kalır.
 function olc(ham) {
-  if (ham > 3) return; // sekmeden dönüş
+  if (ham > 3) return;
   olcum.push(ham);
   if (olcum.length < 3 || olcum.reduce((a, b) => a + b) < 1.5) return;
-  const orta = olcum.sort((a, b) => a - b)[olcum.length >> 1]; // ortanca: tek seferlik duraklama sonucu bozmaz
+  const orta = olcum.sort((a, b) => a - b)[olcum.length >> 1];
   olcum = [];
   if (orta < 1 / 34 || basamak === KALITE.length - 1) return;
-  basamak = Math.min(KALITE.length - 1, basamak + (orta > 0.2 ? 4 : orta > 0.07 ? 2 : 1)); // çok yavaşsa basamak atlanır
+  basamak = Math.min(KALITE.length - 1, basamak + (orta > 0.2 ? 4 : orta > 0.07 ? 2 : 1));
   renderer.setPixelRatio(pxTam * KALITE[basamak][1]);
   resize();
 }
-// Hedef açıya yumuşak yaklaşma: sürükleme bırakılınca hafif süzülür, klavyeyle akıcı döner.
 function look(dt) {
   const k = S.keys;
   S.ty += ((k.has('arrowleft') ? 1 : 0) - (k.has('arrowright') ? 1 : 0)) * 1.5 * dt;
@@ -322,7 +309,6 @@ function onKey(e) {
   if (key === '-') S.tf = clamp(S.tf + 6, FOV_MIN, FOV_MAX);
 }
 
-// Cihaz yönelimi: telefonun hareketiyle bakış.
 let euler, q0, q1, zee, qTmp;
 const onOrient = (e) => {
   if (e.alpha == null) return;
@@ -343,7 +329,7 @@ async function setMotion(on) {
     addEventListener('deviceorientation', onOrient);
   } else {
     removeEventListener('deviceorientation', onOrient);
-    if (S.motion) { // bakış yönünü sürükleme moduna aktar
+    if (S.motion) {
       const v = new T.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       S.yaw = S.ty = Math.atan2(-v.x, -v.z); S.pitch = S.tp = Math.asin(clamp(v.y, -1, 1));
     }
@@ -353,7 +339,6 @@ async function setMotion(on) {
   $('#period-motion').setAttribute('aria-pressed', on);
 }
 
-// ---------- Bakış noktaları ----------
 async function showPoint(i, animate) {
   if (S.busy) return;
   S.busy = true;
@@ -367,18 +352,17 @@ async function showPoint(i, animate) {
   const key = `${S.stop.id}-${i}`;
   let W = WORLDS.get(key);
   if (!W) { W = build(p, key); WORLDS.set(key, W); }
-  // Modeller en fazla kısa bir süre beklenir; yavaş bağlantıda sahne açılır, kalanlar indikçe eklenir.
   const sure = new Promise((r) => setTimeout(r, 1500));
   await Promise.race([placeModels(W), sure]);
-  if (S !== me) return; // beklerken başka bir durağın sahnesi açıldı
-  S.bekle = true; // yeni dünya hazır olana dek çizim durur (ekran o sırada kapalı)
+  if (S !== me) return;
+  S.bekle = true;
   if (shown && shown !== W) { scene.remove(shown.group); dropShadows(shown); }
   scene.add(W.group);
   shown = W;
   S.world = W;
   applyEnv(W.env);
   await C.hazirla(renderer, scene, camera);
-  await Promise.race([Promise.all(TABLO.bekleyen.values()), sure]); // tablolar bu sırada boyanır
+  await Promise.race([Promise.all(TABLO.bekleyen.values()), sure]);
   if (S !== me) return;
   S.bekle = false;
   renderer.shadowMap.needsUpdate = true;
@@ -387,9 +371,9 @@ async function showPoint(i, animate) {
   S.i = i;
   S.pos.set(W.start[0], EYE, W.start[1]);
   S.yaw = S.ty = W.start[2]; S.pitch = S.tp = W.start[3] ?? 0; S.vyaw = 0;
-  S.fov = S.tf = clamp((W.fov || 66) + (camera.aspect < 1 ? 14 : 0), FOV_MIN, FOV_MAX); // dikey ekranda daha geniş açı
+  S.fov = S.tf = clamp((W.fov || 66) + (camera.aspect < 1 ? 14 : 0), FOV_MIN, FOV_MAX);
   W.t = 0; olcum = []; S.acildi = performance.now();
-  for (const f of W.canli) f(reduceMotion ? 14 : 0, 0); // hareket azaltılmışsa sahne tek bir anda donar
+  for (const f of W.canli) f(reduceMotion ? 14 : 0, 0);
   syncWorld(W, true);
   $('#period-sub').textContent = `${[S.stop.sehir, S.stop.ulke].filter(Boolean).join(', ') || S.stop.yer} · ${S.stop.zaman} · ${i + 1}/${pts.length}. bakış noktası`;
   S.seen.add(i);
@@ -404,7 +388,6 @@ async function showPoint(i, animate) {
   S.busy = false;
 }
 
-// Sahne açılınca romandaki anı kısaca anlatan altyazı.
 function anGoster(p) {
   const el = $('#period-moment');
   clearTimeout(anZaman);
@@ -412,7 +395,7 @@ function anGoster(p) {
   el.hidden = !p.an;
   if (!p.an) return;
   el.innerHTML = `<span class="moment-head">Romandan bir an · s. ${esc(p.an.sayfa)}</span><span class="moment-text">${esc(p.an.metin)}</span>`;
-  void el.offsetWidth; // geçiş baştan oynasın
+  void el.offsetWidth;
   el.classList.add('is-on');
   anZaman = setTimeout(() => el.classList.remove('is-on'), 12000);
 }
@@ -445,7 +428,6 @@ function applyEnv(env) {
   scene.environmentIntensity = env.envI ?? 0.5;
   applyExposure(env);
 }
-// Yansımalar için gökyüzünden (ya da iç mekânın ışık renklerinden) üretilen çevre haritası.
 function envFor(env) {
   const cols = env.envSky || env.sky, key = [...cols, env.sunCol, env.cloud, env.sun.toArray()].join();
   if (ENVS.has(key)) return ENVS.get(key);
@@ -491,14 +473,13 @@ function placeSpots() {
     if (show) {
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       el.classList.toggle('is-far', dist > 30 && s.at.y < 20);
-      const et = (s.et ??= el.querySelector('.spot-label')), en = (s.en ||= et?.offsetWidth || 0), alta = x > w - 40 - en; // sağa sığmayan etiket işaretin altına iner
+      const et = (s.et ??= el.querySelector('.spot-label')), en = (s.en ||= et?.offsetWidth || 0), alta = x > w - 40 - en;
       el.classList.toggle('is-alta', alta);
       if (et) et.style.left = alta ? Math.min(0, w - x + 14 - en).toFixed(0) + 'px' : '';
     }
   });
 }
 
-// ---------- Bilgi kartı ----------
 function openCard(sp, btn, auto) {
   const b = sp.data, s = S.stop, card = $('#period-card');
   const g = b.gorsel || {};
@@ -530,7 +511,6 @@ function closeCard(restoreFocus) {
   card.hidden = true;
   if (restoreFocus) (S.cardFrom?.isConnected ? S.cardFrom : $('#period-stage')).focus();
 }
-// Kartın görseli: sahnenin o anki karesinden, noktanın çevresi kırpılır.
 function snapshot(cv, at) {
   ciz();
   const src = renderer.domElement, W = src.width, H = src.height;
@@ -541,7 +521,6 @@ function snapshot(cv, at) {
   cv.getContext('2d').drawImage(src, clamp(cx - sw / 2, 0, W - sw), clamp(cy - sh / 2, 0, H - sh), sw, sh, 0, 0, cv.width, cv.height);
 }
 
-// İsteğe bağlı arşiv fotoğrafı: `pano.src` verilmişse, başlangıç noktasının önüne bir sergi panosu olarak konur.
 function photoBoard(p, W) {
   if (!p.pano?.src || W.board) return;
   W.board = true;
@@ -563,9 +542,6 @@ function photoBoard(p, W) {
   });
 }
 
-// =====================================================================
-// Dünya kurma araçları
-// =====================================================================
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
 function build(p, seed) {
@@ -573,19 +549,15 @@ function build(p, seed) {
   (BUILD[p.tur] || BUILD.ulus)(p);
   flush();
   lights();
-  if (G.env.hale && G.lamps.length) ekle(C.hale(G.lamps, G.env.hale)); // sisli havada lamba haleleri
+  if (G.env.hale && G.lamps.length) ekle(C.hale(G.lamps, G.env.hale));
   const W = G;
   G = null;
   return W;
 }
 
-// ---------- Hazır modeller ----------
-// Kurulum eşzamanlıdır: model() yalnızca yerleşimi kaydeder, placeModels() modelleri indirip dünyaya ekler.
-// y: tabanın oturacağı yükseklik; hang: modelin üstünün asılacağı tavan yüksekliği; s: ölçek.
 const ekle = (o) => (G.group.add(o), o);
-const az = () => (innerWidth < 760 ? 0.4 : 1); // telefonda daha az parçacık
+const az = () => (innerWidth < 760 ? 0.4 : 1);
 const yumusa = (t) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-// Kendi başına hareket eden parça topluluğu (tren, tramvay): kur() içindeki put/bx/place çağrıları bu gruba girer.
 function hareketli(kur) {
   const grup = G.group, batch = G.batch, g = new T.Group();
   G.group = g; G.batch = new Map();
@@ -595,8 +567,6 @@ function hareketli(kur) {
   return ekle(g);
 }
 
-// ---------- İnsanlar ----------
-// Figürler +z yönüne bakar; ry ile döner. Alçak güneşte ayaklarından uzun bir gölge uzanır.
 function kisi(o, x, z, ry = 0, y = G.zemin?.(x) ?? 0) {
   const f = (o.oturan ? C.oturan : C.insan)(o), e = G.env;
   f.g.position.set(x, y, z); f.g.rotation.y = ry;
@@ -606,7 +576,6 @@ function kisi(o, x, z, ry = 0, y = G.zemin?.(x) ?? 0) {
   }
   return ekle(f.g), f;
 }
-// a noktasından b noktasına yürür, varınca ara kadar bekleyip baştan başlar. iz: figürü izleyen işaret noktası.
 function yuruyen(o, a, b, { hiz = 1.1, faz = 0, ara = 6, iz, genlik } = {}) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), f = kisi(o, a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1])), zemin = G.zemin;
   f.hazirla();
@@ -625,7 +594,6 @@ function duran(o, x, z, ry, y) {
   G.canli.push((t) => f.dur(t, faz));
   return f;
 }
-// Noktalar arasında dolaşır, her noktada durup bakar: pts = [x, z, durunca baktığı yön].
 function gezinen(o, pts, { hiz = 0.7, bekle = 6, faz = 0 } = {}) {
   const n = pts.length, f = kisi(o, pts[0][0], pts[0][1], pts[0][2]), aci = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   const yol = pts.map((a, i) => { const b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, sure: L / hiz, ry: Math.atan2(b[0] - a[0], b[1] - a[1]) }; });
@@ -655,7 +623,6 @@ function gezinen(o, pts, { hiz = 0.7, bekle = 6, faz = 0 } = {}) {
 const RAIF = { palto: '#3a352f', pantolon: '#26221e', sapka: 'fotr', sapkaRenk: '#39322b' };
 const MARIA = { tip: 'kadin', palto: '#8d6c4a', kolRenk: '#86663f', kurkYaka: '#b2946e', sac: 'kut', sacRenk: '#24150e', corap: '#5a463c' };
 function elSalla(f, i, t, k = 1) { f.kol[i].rotation.set(-2.75 * k, 0, (i ? -1 : 1) * (0.18 + 0.26 * Math.sin(t * 5.5)) * k); }
-// Elde taşınan fener: titrek ışığı yürüyenle birlikte ilerler.
 function fener(f, i) {
   const g = new T.Group(), cam = new T.Mesh(SPH, new T.MeshStandardMaterial({ color: '#ffb45e', emissive: '#ffa548', emissiveIntensity: 5 })), isik = new T.PointLight('#ffae5c', 10, 15, 1.5);
   g.position.set(i ? 0.02 : -0.02, -0.8, 0.09); cam.scale.set(0.12, 0.17, 0.12);
@@ -696,7 +663,6 @@ function placeModels(W) {
   return W.ready;
 }
 
-// Aynı geometri ve malzemeden çok sayıda parça tek bir InstancedMesh olarak çizilir.
 function put(geo, mat, F, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0, cast = true, yon = null) {
   const m = new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), V(sx, sy, sz));
   if (F) m.premultiply(F);
@@ -704,7 +670,7 @@ function put(geo, mat, F, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0, cast = tr
   let b = G.batch.get(key);
   if (!b) G.batch.set(key, (b = { geo, mat, cast, list: [], yon: [] }));
   b.list.push(m);
-  if (yon) b.yon.push(yon.x, yon.y, yon.z); // yapraklarda taç merkezinden dışa bakan ışık yönü
+  if (yon) b.yon.push(yon.x, yon.y, yon.z);
 }
 const bx = (mat, F, x, y, z, w, h, d, ry = 0, cast = true) => put(BOX, mat, F, x, y, z, w, h, d, 0, ry, 0, cast);
 const cyl = (mat, F, x, y, z, r, h, geo = CYL) => put(geo, mat, F, x, y, z, r * 2, h, r * 2);
@@ -719,7 +685,6 @@ function flush() {
     G.group.add(im);
   }
 }
-// Doku ölçüsü dünyaya göre ayarlanmış tekil kutu (duvar, kaide, zemin).
 function wbox(mat, w, h, d, s = 2) {
   const geo = new T.BoxGeometry(w, h, d);
   const uv = geo.attributes.uv;
@@ -756,8 +721,6 @@ function collide(x, z, w, d, ry = 0) {
 }
 const frameAt = (x, y, z, ry = 0) => new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromAxisAngle(UP, ry), V(1, 1, 1));
 
-// ---------- Ortam ve ışık ----------
-// Her sahnenin kendi saati ve havası vardır. sky: tepe, ufuk, yer; anti: güneşin karşı ufku; hemi: gök, yer, güç; gunes: renk, güç.
 function ortam(o) {
   G.env = { kind: 'day', envI: 0.5, exposure: 0.9, cloud: 0, sunCol: '#000000', ...o };
   G.env.sun.normalize();
@@ -771,7 +734,7 @@ function indoorEnv(o = {}) {
 }
 function lights() {
   const e = G.env, [sx, sz] = G.start, g = G.group;
-  const span = e.indoor ? G.shadowSpan || 20 : 85, c = G.shadowAt || [sx, sz]; // dış mekânda gölge kutusu her bakış yönünü kapsar
+  const span = e.indoor ? G.shadowSpan || 20 : 85, c = G.shadowAt || [sx, sz];
   const hemi = e.hemi ? new T.HemisphereLight(...e.hemi) : new T.HemisphereLight('#f3e6d0', '#4a3828', G.hemi ?? 0.7);
   g.add(hemi); G.hemiL = hemi;
   const sun = e.gunes ? new T.DirectionalLight(...e.gunes) : new T.DirectionalLight('#fff4e0', G.sunI ?? 1.1);
@@ -785,7 +748,6 @@ function lights() {
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
   g.add(sun, sun.target);
   G.sunL = sun; G.span = span; G.follow = !e.indoor;
-  // Sabit sayıda nokta ışık; yürüdükçe en yakın lambalara taşınır (sayı değişmez, gölgelendirici yeniden derlenmez).
   G.pool = Array.from({ length: Math.min(G.lamps.length, G.maxLamps ?? 8) }, () => { const pl = new T.PointLight('#ffc985', 0, 24, 1.6); g.add(pl); return pl; });
   assignLamps(G, sx, sz);
   if (G.follow) aimShadow(G, sx, sz);
@@ -793,11 +755,10 @@ function lights() {
 }
 function assignLamps(W, x, z) {
   W.poolAt = [x, z];
-  [...W.lamps].sort((a, b) => Math.hypot(a.x - x, a.z - z) - (a.pri || 0) - Math.hypot(b.x - x, b.z - z) + (b.pri || 0)) // pri: uzakta da yanık kalması gereken lamba
+  [...W.lamps].sort((a, b) => Math.hypot(a.x - x, a.z - z) - (a.pri || 0) - Math.hypot(b.x - x, b.z - z) + (b.pri || 0))
     .slice(0, W.pool.length)
     .forEach((l, i) => { const pl = W.pool[i]; pl.color.set(l.c || '#ffc985'); pl.intensity = pl.userData.i = l.i ?? 30; pl.distance = l.d ?? 24; pl.position.copy(l); });
 }
-// Güneş gölgesini oyuncunun çevresine taşır; merkez gölge dokusunun piksel ızgarasına oturtulur ki gölge kenarları kaymasın.
 function aimShadow(W, x, z) {
   const sun = W.sunL, dir = W.env.sun, texel = (2 * W.span) / sun.shadow.mapSize.x;
   const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(dir, V(0, 0, 0), UP));
@@ -815,7 +776,6 @@ function syncWorld(W, force) {
   if (W.follow && (force || Math.hypot(x - W.shadowC[0], z - W.shadowC[1]) > W.span * 0.25)) aimShadow(W, x, z);
 }
 
-// ---------- Prosedürel dokular ----------
 const TEX = new Map();
 const BIG = new Set(['plaster', 'ashlar', 'moloz', 'cobble', 'setts', 'slabs', 'wood', 'herring', 'roof', 'marble', 'parquet']);
 const SMALL = new Set(['pencere', 'penlit', 'vitrin', 'vitlit', 'gecepen']);
@@ -834,7 +794,6 @@ function tx(name) {
   TEX.set(name, t);
   return t;
 }
-// Yumuşatılmış kopya (kenarları döşenerek bulanıklaştırılır ki tekrar ederken dikiş oluşmasın).
 function soft(name) {
   const key = 's:' + name;
   if (TEX.has(key)) return TEX.get(key);
@@ -849,7 +808,6 @@ function soft(name) {
   TEX.set(key, t);
   return t;
 }
-// Pürüzlülük haritası: dokunun açık yerleri daha parlak, koyu derz ve kir daha mat olur.
 function rough(name, lo, hi) {
   const key = `r:${name}:${lo}:${hi}`;
   if (TEX.has(key)) return TEX.get(key);
@@ -885,7 +843,6 @@ function blot(g, s, r, n, col, r0, r1) {
     }
   }
 }
-// Eskitme: ince sıva çatlakları, yağmur akıntıları, yosun ve toz lekeleri.
 function age(g, s, r, o = {}) {
   const k = s / 512;
   g.lineCap = 'round';
@@ -937,7 +894,7 @@ const PAINT = {
     g.strokeStyle = 'rgba(90,75,55,.06)';
     for (let i = 0; i < 30; i++) { const x = r() * s; g.lineWidth = 1 + r() * 3; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 8, s); g.stroke(); }
     age(g, s, r, { cracks: 9, streaks: 20, streakA: 0.2, dust: 6 });
-    for (let i = 0; i < 5; i++) { // dökülmüş sıvanın altından görünen tuğla
+    for (let i = 0; i < 5; i++) {
       const x = r() * s, y = r() * s, w = (20 + r() * 50) * (s / 512), h = (12 + r() * 30) * (s / 512);
       g.fillStyle = 'rgba(140,110,88,.2)'; g.beginPath();
       for (let k = 0; k < 26; k++) { const a = (k / 26) * PI * 2, q = 0.45 + r() * 0.65; g.lineTo(x + Math.cos(a) * w * q, y + Math.sin(a) * h * q); }
@@ -965,10 +922,10 @@ const PAINT = {
       g.fillStyle = gr; g.beginPath(); g.roundRect(x + 1, y, cw - 2, rh * 1.05, [0, 0, cw / 2, cw / 2]); g.fill();
       g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 1, y + rh * 0.92, cw - 2, rh * 0.13);
     }
-    blot(g, s, r, 26, 'rgba(38,32,24,.2)', 20, 90); // yılların isi ve likeni
+    blot(g, s, r, 26, 'rgba(38,32,24,.2)', 20, 90);
     blot(g, s, r, 14, 'rgba(96,98,62,.16)', 10, 50);
     speck(g, s, r, 5000, ['rgba(0,0,0,.12)', 'rgba(255,230,200,.08)', 'rgba(80,90,60,.12)'], 2);
-    blot(g, s, r, 26, 'rgba(96,104,60,.28)', 6, 24); blot(g, s, r, 14, 'rgba(210,200,170,.22)', 4, 14); // yosun ve liken
+    blot(g, s, r, 26, 'rgba(96,104,60,.28)', 6, 24); blot(g, s, r, 14, 'rgba(210,200,170,.22)', 4, 14);
   },
   slate(g, s, r) { courses(g, s, r, 20, 0.07, 0.09, '#24272b', [86, 92, 100], 24, 1); },
   wood(g, s, r) {
@@ -979,7 +936,7 @@ const PAINT = {
       for (let k = 0; k < 14; k++) { const x0 = i * pw + r() * pw, a = 2 + r() * 4, f = 0.005 + r() * 0.02; g.lineWidth = 0.6 + r() * 1.4; g.beginPath(); for (let y = 0; y <= s; y += 8) g.lineTo(x0 + Math.sin(y * f) * a, y); g.stroke(); }
       g.fillStyle = 'rgba(30,18,8,.55)'; g.fillRect(i * pw, 0, 2, s);
     }
-    blot(g, s, r, 14, 'rgba(150,140,125,.18)', 20, 90); // güneşte grileşme
+    blot(g, s, r, 14, 'rgba(150,140,125,.18)', 20, 90);
     age(g, s, r, { cracks: 4, streaks: 5 });
   },
   parquet(g, s, r) {
@@ -1045,7 +1002,7 @@ const PAINT = {
     }
   },
   dirtwall(g, s, r) { PAINT.plaster(g, s, r); blot(g, s, r, 12, 'rgba(60,45,30,.14)', 60, 200); },
-  herring(g, s, r) { // balıksırtı parke
+  herring(g, s, r) {
     const n = 8, cw = s / n, ph = s / 16;
     for (let i = 0; i < n; i++) {
       const dir = i % 2 ? 1 : -1, x0 = i * cw;
@@ -1072,7 +1029,7 @@ const PAINT = {
       g.stroke();
     }
   },
-  cini(g, s) { // kobalt ve turkuaz çini kuşağı
+  cini(g, s) {
     g.fillStyle = '#f1ede2'; g.fillRect(0, 0, s, s);
     const n = 4, c = s / n;
     for (let i = 0; i < n; i++) {
@@ -1086,7 +1043,7 @@ const PAINT = {
     g.strokeStyle = 'rgba(60,60,60,.25)'; g.lineWidth = 2;
     for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * c, 0); g.lineTo(i * c, s); g.stroke(); }
   },
-  panjur(g, s, r) { // ahşap kepenk: eğik lamlar
+  panjur(g, s, r) {
     g.fillStyle = '#d8d2c6'; g.fillRect(0, 0, s, s);
     const n = 16, h = s / n;
     for (let i = 0; i < n; i++) {
@@ -1117,20 +1074,20 @@ const PAINT = {
     for (let i = 0; i < 40; i++) { const x = r() * s, y = r() * s; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r() * 30, y + (r() - 0.5) * 20, x + 20 + r() * 40, y + (r() - 0.5) * 10); g.stroke(); }
     speck(g, s, r, 8000, ['rgba(60,40,20,.12)', 'rgba(255,240,220,.1)'], 1.4);
   },
-  boya(g, s, r) { // eski boya: ince kir, küçük kabarma ve dökülmeler
+  boya(g, s, r) {
     g.fillStyle = '#f2f0ec'; g.fillRect(0, 0, s, s);
     blot(g, s, r, 12, 'rgba(120,110,95,.10)', 20, 90);
     speck(g, s, r, 7000, ['rgba(90,80,70,.08)', 'rgba(255,255,255,.2)'], 1.4);
     for (let i = 0; i < 50; i++) { g.fillStyle = 'rgba(80,70,60,.22)'; g.beginPath(); g.ellipse(r() * s, r() * s, 1 + r() * 4, 1 + r() * 2.5, r() * PI, 0, PI * 2); g.fill(); }
     age(g, s, r, { cracks: 3, streaks: 4 });
   },
-  pas(g, s, r) { // dökme demirde pas ve aşınma
+  pas(g, s, r) {
     g.fillStyle = '#efece6'; g.fillRect(0, 0, s, s);
     speck(g, s, r, 9000, ['rgba(80,70,60,.12)', 'rgba(255,255,255,.14)'], 1.6);
     blot(g, s, r, 30, 'rgba(160,96,50,.22)', 4, 26);
     blot(g, s, r, 12, 'rgba(60,50,40,.15)', 20, 70);
   },
-  kir(g, s, r) { // cephe dibinde toprak sıçraması ve nem
+  kir(g, s, r) {
     g.clearRect(0, 0, s, s);
     const gr = g.createLinearGradient(0, s, 0, 0);
     gr.addColorStop(0, 'rgba(48,40,28,.5)'); gr.addColorStop(0.35, 'rgba(48,40,28,.16)'); gr.addColorStop(1, 'rgba(48,40,28,0)');
@@ -1143,7 +1100,7 @@ const PAINT = {
     g.fillStyle = 'rgba(80,92,50,.3)';
     for (let i = 0; i < 900; i++) g.fillRect(r() * s, s - r() * r() * s * 0.25, 2, 2);
   },
-  akinti(g, s, r) { // korniş altından inen yağmur izleri
+  akinti(g, s, r) {
     g.clearRect(0, 0, s, s);
     for (let i = 0; i < 70; i++) {
       const x = r() * s, w = 2 + r() * 14, h = s * (0.2 + r() * 0.8);
@@ -1153,7 +1110,7 @@ const PAINT = {
     const t = g.createLinearGradient(0, 0, 0, s * 0.25); t.addColorStop(0, 'rgba(55,46,32,.25)'); t.addColorStop(1, 'rgba(55,46,32,0)');
     g.fillStyle = t; g.fillRect(0, 0, s, s * 0.25);
   },
-  hol(g, s, r) { // garın yüksek camının ardındaki bekleme holü
+  hol(g, s, r) {
     const bg = g.createLinearGradient(0, 0, 0, s); bg.addColorStop(0, '#5a5248'); bg.addColorStop(1, '#2a241e');
     g.fillStyle = bg; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 4; i++) { const x = s * (0.15 + i * 0.23), gr = g.createRadialGradient(x, s * 0.3, 0, x, s * 0.3, s * 0.12); gr.addColorStop(0, 'rgba(255,225,170,.5)'); gr.addColorStop(1, 'rgba(255,225,170,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }
@@ -1165,7 +1122,7 @@ const PAINT = {
   penlit: (g, s, r, a) => windowPaint(g, s, r, +a || 0, true),
   vitrin: (g, s, r) => shopPaint(g, s, r, false),
   vitlit: (g, s, r) => shopPaint(g, s, r, true),
-  gecepen(g, s, r) { // kabarenin camından görülen gece sokağı
+  gecepen(g, s, r) {
     const bg = g.createLinearGradient(0, 0, 0, s); bg.addColorStop(0, '#0b0e18'); bg.addColorStop(1, '#2a2018');
     g.fillStyle = bg; g.fillRect(0, 0, s, s);
     g.fillStyle = '#05060a';
@@ -1178,7 +1135,6 @@ const PAINT = {
     }
   }
 };
-// Pencerenin ardındaki loş oda: perde, tül ya da stor; camda gökyüzü yansıması.
 function windowPaint(g, s, r, v, lit) {
   const bg = g.createLinearGradient(0, 0, 0, s);
   if (lit) { bg.addColorStop(0, '#f3c98a'); bg.addColorStop(1, '#8a5428'); } else { bg.addColorStop(0, '#433a31'); bg.addColorStop(0.6, '#2a231d'); bg.addColorStop(1, '#17120e'); }
@@ -1189,7 +1145,7 @@ function windowPaint(g, s, r, v, lit) {
   if (lit) { const lg = g.createRadialGradient(s * 0.5, s * 0.15, 0, s * 0.5, s * 0.15, s * 0.45); lg.addColorStop(0, 'rgba(255,240,200,.85)'); lg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = lg; g.fillRect(0, 0, s, s); }
   const cols = [[[244, 240, 230], true], [[201, 164, 106], false], [[138, 58, 42], false], [[225, 218, 200], false]];
   const [c, lace] = cols[v % 4], rgb = (a) => `rgba(${c.join(',')},${a})`;
-  if (v % 4 === 3) { // yarı inik stor
+  if (v % 4 === 3) {
     const h = s * (0.3 + r() * 0.25);
     g.fillStyle = rgb(0.95); g.fillRect(0, 0, s, h);
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, h - 4, s, 4);
@@ -1206,7 +1162,6 @@ function windowPaint(g, s, r, v, lit) {
   rf.addColorStop(0, 'rgba(255,255,255,.16)'); rf.addColorStop(0.45, 'rgba(255,255,255,.03)'); rf.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = rf; g.fillRect(0, 0, s, s);
 }
-// Dükkân vitrini: raflar ve mallar.
 function shopPaint(g, s, r, lit) {
   const bg = g.createLinearGradient(0, 0, 0, s);
   if (lit) { bg.addColorStop(0, '#e8bf86'); bg.addColorStop(1, '#7a4a24'); } else { bg.addColorStop(0, '#3d342b'); bg.addColorStop(1, '#1a1511'); }
@@ -1226,18 +1181,15 @@ function shopPaint(g, s, r, lit) {
   g.fillStyle = rf; g.fillRect(0, 0, s, s);
 }
 
-
-// Tablolar (tekrarsız dokular)
-// Tablolar arka plandaki işçilerde boyanır, sahne kurulumunu bekletmez; işçi açılamazsa burada çizilir.
 const TABLO = { isci: [], bekleyen: new Map(), sira: 0 };
 function tabloIste(kind, tohum, bitti) {
   const kucuk = innerWidth < 760, burada = () => tabloCiz(kind, rng(tohum), kucuk);
   if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') return burada();
   const [w, h] = tabloBoy(kind, kucuk), c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = w; c.height = h; g.fillStyle = '#3a2c1e'; g.fillRect(0, 0, w, h);
-  const no = kind === 'portre' ? 0 : 1 + (TABLO.sira++ % 2); // portre kendi işçisinde, ötekiler iki işçiye bölünür
+  const no = kind === 'portre' ? 0 : 1 + (TABLO.sira++ % 2);
   try {
-    const is = (TABLO.isci[no] ??= new Worker(new URL('./tablo.js?v=16', import.meta.url), { type: 'module' }));
+    const is = (TABLO.isci[no] ??= new Worker(new URL('./tablo.js?v=18', import.meta.url), { type: 'module' }));
     TABLO.bekleyen.set(kind, new Promise((tamam) => {
       const son = (resim) => { g.drawImage(resim, 0, 0); is.removeEventListener('message', al); is.removeEventListener('error', hata); TABLO.bekleyen.delete(kind); bitti(); tamam(); };
       const al = (e) => { if (e.data.kind === kind) son(e.data.resim || burada()); }, hata = () => son(burada());
@@ -1267,7 +1219,6 @@ function clockFace() {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; TEX.set('clock', t); return t;
 }
 
-// ---------- Malzemeler ----------
 const MAT = new Map();
 const mat = (key, make) => (MAT.has(key) ? MAT.get(key) : (MAT.set(key, make()), MAT.get(key)));
 const std = (o, tur) => C.yamala(new T.MeshStandardMaterial({ roughness: 0.88, metalness: 0, ...o }), tur);
@@ -1284,7 +1235,7 @@ const M = {
   cobble: (c = '#ffffff') => texd('cobble', c, { bump: 2.6, rough: [0.22, 0.9] }),
   setts: (c = '#ffffff') => texd('setts', c, { bump: 2, rough: [0.2, 0.85] }),
   slabs: (c = '#ffffff') => texd('slabs', c, { bump: 1.4, rough: [0.3, 0.9] }),
-  roof: (c = '#d6bcac') => texd('roof', c, { bump: 2.4, rough: [0.5, 0.95] }), // solmuş, isli kiremit
+  roof: (c = '#d6bcac') => texd('roof', c, { bump: 2.4, rough: [0.5, 0.95] }),
   slate: (c = '#ffffff') => texd('slate', c, { bump: 1.4, rough: [0.32, 0.8] }),
   wood: (c = '#ffffff') => texd('wood', c, { bump: 0.9, rough: [0.4, 0.85] }),
   parquet: (c = '#ffffff') => texd('parquet', c, { bump: 0.6, rough: [0.22, 0.6] }),
@@ -1294,7 +1245,7 @@ const M = {
   gravel: (c = '#ffffff') => texd('gravel', c, { bump: 1.8 }),
   dirt: (c = '#ffffff') => texd('dirt', c, { bump: 1.5 }),
   leaf: (c = '#ffffff') => texd('leaf', c, { bump: 2.5, rough: [0.5, 0.9] }),
-  alci: (c = '#ffffff') => texd('alci', c, { bump: 0.25, rough: [0.7, 1] }), // iç mekânın lekesiz alçısı
+  alci: (c = '#ffffff') => texd('alci', c, { bump: 0.25, rough: [0.7, 1] }),
   foliage: (c = '#ffffff', kart = 'yaz') => mat('foliage' + c + kart, () => std({ map: leafCard(kart), color: c, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.82 }, 'yaprak')),
   ot: (c = '#ffffff') => mat('ot' + c, () => std({ map: otCard(), color: c, alphaTest: 0.4, side: T.DoubleSide, roughness: 0.9 }, 'ot')),
   bark: (c = '#ffffff') => texd('bark', c, { bump: 3 }),
@@ -1323,7 +1274,6 @@ const M = {
   canvas: (kind) => mat('canvas' + kind, () => std({ map: painting(kind), roughnessMap: rough('boya', 0.45, 0.8), roughness: 1, bumpMap: tx('boya'), bumpScale: 0.6 })),
   clock: () => mat('clock', () => std({ map: clockFace(), roughness: 0.35 }))
 };
-// Dönem tabelası: yazılı levha dokusu (isteğe bağlı ışıklı).
 function signMat(text, bg = '#2b2620', fg = '#e9d9b0', lit = false) {
   return mat('sign' + text + bg + lit, () => {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 192;
@@ -1340,8 +1290,6 @@ function signMat(text, bg = '#2b2620', fg = '#e9d9b0', lit = false) {
   });
 }
 
-// ---------- Bileşenler ----------
-// Çatı gövdesi: alt dikdörtgenden üstte içe çekilmiş dikdörtgene (ya da mahyaya) uzanan dört yüz.
 function roofGeo(w, d, h, ix, iz) {
   const a = w / 2, b = d / 2, c = Math.max(a - ix, 0), e = Math.max(b - iz, 0);
   const B = [[-a, 0, b], [a, 0, b], [a, 0, -b], [-a, 0, -b]];
@@ -1381,22 +1329,22 @@ function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
   bx(fr, Ff, u + ww / 2 + t / 2, v + wh / 2, z0 + 0.05, t, wh, 0.1, 0, false);
   bx(fr, Ff, u, v + wh * 0.68, z0 + 0.05, ww, 0.05, 0.06, 0, false);
   bx(fr, Ff, u, v + wh * 0.34, z0 + 0.05, 0.05, wh * 0.68, 0.06, 0, false);
-  bx(trim, Ff, u, v - 0.12, z0 + 0.12, ww + 0.34, 0.09, 0.26); // denizlik
-  if (v > 1.5) put(PLANE, M.akinti(), Ff, u, v - 0.75, z0 + 0.014, ww + 0.25, 1.2, 1, 0, 0, 0, false); // denizlik altından inen kir
-  if (o.surround) { // profilli pencere pervazı
+  bx(trim, Ff, u, v - 0.12, z0 + 0.12, ww + 0.34, 0.09, 0.26);
+  if (v > 1.5) put(PLANE, M.akinti(), Ff, u, v - 0.75, z0 + 0.014, ww + 0.25, 1.2, 1, 0, 0, 0, false);
+  if (o.surround) {
     for (const sg of [-1, 1]) bx(trim, Ff, u + sg * (ww / 2 + 0.2), v + wh / 2, z0 + 0.06, 0.18, wh + 0.36, 0.1, 0, false);
     bx(trim, Ff, u, v + wh + 0.13, z0 + 0.06, ww + 0.58, 0.16, 0.1, 0, false);
   }
-  if (o.panel) bx(trim, Ff, u, v - 0.62, z0 + 0.04, ww * 0.86, 0.66, 0.06, 0, false); // pencere altı aynası
+  if (o.panel) bx(trim, Ff, u, v - 0.62, z0 + 0.04, ww * 0.86, 0.66, 0.06, 0, false);
   if (o.pediment) {
     put(BOX, trim, Ff, u - ww / 4 - 0.08, v + wh + 0.32, z0 + 0.09, ww / 2 + 0.5, 0.12, 0.18, 0, 0, 0.32);
     put(BOX, trim, Ff, u + ww / 4 + 0.08, v + wh + 0.32, z0 + 0.09, ww / 2 + 0.5, 0.12, 0.18, 0, 0, -0.32);
-  } else if (o.segment) put(ARCH, trim, Ff, u, v + wh + 0.3, z0 + 0.1, ww + 0.7, 0.62, 0.18); // basık kemerli alınlık
-  else if (o.hood) { // konsollu düz alınlık
+  } else if (o.segment) put(ARCH, trim, Ff, u, v + wh + 0.3, z0 + 0.1, ww + 0.7, 0.62, 0.18);
+  else if (o.hood) {
     bx(trim, Ff, u, v + wh + 0.44, z0 + 0.16, ww + 0.72, 0.15, 0.34);
     for (const sg of [-1, 1]) bx(trim, Ff, u + sg * (ww / 2 + 0.24), v + wh + 0.22, z0 + 0.12, 0.14, 0.32, 0.22);
-  } else if (!o.arch && !o.pointed) bx(trim, Ff, u, v + wh + 0.2, z0 + 0.07, ww + 0.42, 0.22, 0.14); // lento
-  if (o.flowers && v > 2 && G.r() < 0.35) { // pencere önünde sardunya saksısı
+  } else if (!o.arch && !o.pointed) bx(trim, Ff, u, v + wh + 0.2, z0 + 0.07, ww + 0.42, 0.22, 0.14);
+  if (o.flowers && v > 2 && G.r() < 0.35) {
     bx(M.wood('#6b4a30'), Ff, u, v - 0.02, z0 + 0.28, ww * 0.9, 0.2, 0.22);
     const bc = ['#b3261e', '#d4506a', '#c8402c', '#f0e6dc'][(G.r() * 4) | 0];
     for (let k = 0; k < 7; k++) {
@@ -1407,7 +1355,7 @@ function windowAt(Ff, u, v, ww, wh, o = {}, z0 = 0) {
   }
   if (o.shutters) for (const s of [-1, 1]) {
     bx(M.panjur(o.shutters), Ff, u + s * (ww / 2 + t + ww * 0.25), v + wh / 2, z0 + 0.05, ww * 0.48, wh, 0.05);
-    for (const y of [0.15, 0.85]) bx(M.iron(), Ff, u + s * (ww / 2 + t + 0.04), v + wh * y, z0 + 0.08, 0.1, 0.04, 0.03, 0, false); // menteşe
+    for (const y of [0.15, 0.85]) bx(M.iron(), Ff, u + s * (ww / 2 + t + 0.04), v + wh * y, z0 + 0.08, 0.1, 0.04, 0.03, 0, false);
   }
 }
 function doorAt(Ff, u, dw, dh, o = {}) {
@@ -1448,7 +1396,6 @@ function balconyAt(Ff, u, v, bw) {
   for (const s of [-1, 1]) for (let k = 1; k < 7; k++) bx(iron, Ff, u + (s * bw) / 2, v + 0.58, 0.96 - k * 0.135, 0.022, 0.85, 0.022, 0, false);
 }
 
-// Cephe ayrıntılı bina. Ön yüz yerel +z yönündedir; ry ile döndürülür.
 function building(o) {
   const { x, z, w, d, h, ry = 0 } = o;
   const y0 = o.y || 0;
@@ -1457,7 +1404,7 @@ function building(o) {
   const wall = o.wallMat || M.plaster(o.color || '#d9cdb5');
   const trim = M.plaster(o.trim || '#efe8da');
   const fh = (h - (o.roof === 'flat' ? 1.1 : 0.7)) / floors;
-  if (o.stoneGround) { // taş zemin kat, üstte sıvalı kat
+  if (o.stoneGround) {
     place(wbox(M.moloz(o.stoneColor), w, fh, d, 2.2), F, 0, fh / 2, 0);
     place(wbox(wall, w, h - fh, d, 3), F, 0, fh + (h - fh) / 2, 0);
   } else place(wbox(wall, w, h, d, 3), F, 0, h / 2, 0);
@@ -1470,7 +1417,7 @@ function building(o) {
   }
   for (let f = 1; f < floors; f++) bx(trim, F, 0, f * fh + 0.02, 0, w + 0.08, 0.16, d + 0.08);
   for (const face of o.faces || ['front']) facade(F, face, w, d, fh, floors, o, h);
-  if (o.roof !== 'flat' && o.roof !== 'none') for (const s of [-1, 1]) { // yağmur iniş boruları
+  if (o.roof !== 'flat' && o.roof !== 'none') for (const s of [-1, 1]) {
     const pm = M.iron('#6a655d');
     cyl(pm, F, s * (w / 2 - 0.16), h / 2, d / 2 + 0.1, 0.055, h, CYL6);
     for (let y = 1.2; y < h; y += 2) bx(pm, F, s * (w / 2 - 0.16), y, d / 2 + 0.05, 0.16, 0.04, 0.1, 0, false);
@@ -1508,25 +1455,25 @@ function facade(F, face, w, d, fh, floors, o, h) {
     }
   }
   const trimM = M.plaster(o.trim || '#efe8da');
-  if (o.rustic) { // zemin katta kesme taş ayaklar ve kuşak
+  if (o.rustic) {
     for (let i = 0; i <= n; i++) bx(M.stone(o.rusticColor || '#d6c8aa'), Ff, -len / 2 + i * bw, fh / 2, 0.07, 0.6, fh, 0.14);
     bx(M.stone(o.rusticColor || '#d6c8aa'), Ff, 0, fh - 0.16, 0.08, len + 0.1, 0.32, 0.16);
-    if (o.gz) for (let i = 0; i <= n; i++) for (let y = 0.55; y < fh - 0.4; y += 0.5) bx(M.paint('#3e362c'), Ff, -len / 2 + i * bw, y, 0.143, 0.6, 0.035, 0.01, 0, false); // bosaj derzleri
+    if (o.gz) for (let i = 0; i <= n; i++) for (let y = 0.55; y < fh - 0.4; y += 0.5) bx(M.paint('#3e362c'), Ff, -len / 2 + i * bw, y, 0.143, 0.6, 0.035, 0.01, 0, false);
   }
-  if (o.erker && face === 'front' && n > 2) { // üst katlarda cepheden taşan cumba (Erker)
+  if (o.erker && face === 'front' && n > 2) {
     const ui = n - 2, u = -len / 2 + (ui + 0.5) * bw, ew = bw * 0.82, ed = 0.95, y0 = fh, y1 = floors * fh - 0.15;
     const wallM = o.wallMat || M.plaster(o.color || '#d9cdb5');
     place(wbox(wallM, ew, y1 - y0, ed, 3), Ff, u, (y0 + y1) / 2, ed / 2);
-    put(BOX, trimM, Ff, u, y0 - 0.25, ed * 0.4, ew, 0.5, ed * 0.8); // taşıyıcı konsol
+    put(BOX, trimM, Ff, u, y0 - 0.25, ed * 0.4, ew, 0.5, ed * 0.8);
     put(BOX, trimM, Ff, u, y0 - 0.6, 0.25, ew * 0.7, 0.3, 0.5);
     for (let f = 1; f < floors; f++) {
       bx(trimM, Ff, u, f * fh + 0.02, ed / 2, ew + 0.1, 0.16, ed + 0.1);
       windowAt(Ff, u, f * fh + fh * 0.24, Math.min(1.25, ew * 0.5), fh * 0.56, { frame: o.frameColor, trim: o.trim, surround: true, panel: true, hood: true }, ed);
     }
     bx(trimM, Ff, u, y1 + 0.08, ed / 2, ew + 0.3, 0.18, ed + 0.3);
-    put(HEMI, M.slate('#6f8378'), Ff, u, y1 + 0.17, ed / 2, ew * 0.9, 0.9, ed * 1.2); // bakır kubbecik
+    put(HEMI, M.slate('#6f8378'), Ff, u, y1 + 0.17, ed / 2, ew * 0.9, 0.9, ed * 1.2);
   }
-  if (o.tower && face === 'front') { // köşe kulesi
+  if (o.tower && face === 'front') {
     const tx0 = len / 2 - 1.5, wallM = o.wallMat || M.plaster(o.color || '#d9cdb5');
     put(CYL, wallM, Ff, tx0, (fh + h) / 2, 0.9, 3.4, h - fh, 3.4);
     for (let f = 1; f < floors; f++) windowAt(Ff, tx0, f * fh + fh * 0.24, 0.9, fh * 0.56, { frame: o.frameColor, trim: o.trim, surround: true }, 2.6);
@@ -1539,7 +1486,6 @@ function facade(F, face, w, d, fh, floors, o, h) {
   }
   if (o.pilasters) for (let i = 0; i <= n; i++) bx(trimM, Ff, -len / 2 + i * bw, (fh + h - 0.4) / 2, 0.06, 0.4, h - 0.4 - fh, 0.12);
   if (o.consoles) for (let u = -len / 2 + 0.45; u < len / 2; u += 0.9) bx(trimM, Ff, u, h - 0.58, 0.14, 0.16, 0.34, 0.28);
-  // eskime: dipte kir ve nem, korniş altından inen yağmur izleri
   const zb = (o.plinth ?? 0.9) && !o.stoneGround ? 0.075 : 0.012;
   const segs = Math.max(1, Math.round(len / 6)), sl = len / segs;
   for (let k = 0; k < segs; k++) {
@@ -1547,7 +1493,7 @@ function facade(F, face, w, d, fh, floors, o, h) {
     put(PLANE, M.kir(), Ff, u, 0.95, zb, sl * fl, 1.9, 1, 0, 0, 0, false);
     put(PLANE, M.akinti(), Ff, u, h - 1.9, 0.012, sl * fl, 2.6, 1, 0, 0, 0, false);
   }
-  if (o.cumba && face === 'front') { // üst kata taşan ahşap cumba
+  if (o.cumba && face === 'front') {
     const cw = Math.min(3.4, len * 0.45), cd = 0.75, cy = fh * 1.5;
     place(wbox(o.cumbaWood ? M.wood('#a8845e') : M.plaster(o.color || '#ece5d6'), cw, fh * 0.98, cd, o.cumbaWood ? 1.6 : 3), Ff, 0, cy + 0.05, cd / 2);
     bx(M.wood('#6b4a2f'), Ff, 0, fh + 0.03, cd / 2, cw + 0.1, 0.12, cd + 0.1);
@@ -1564,13 +1510,13 @@ function roof(F, w, d, h, o, wall) {
     for (const [px, pz, pw, pd] of [[0, d / 2, w + 0.3, 0.3], [0, -d / 2, w + 0.3, 0.3], [w / 2, 0, 0.3, d], [-w / 2, 0, 0.3, d]]) bx(trim, F, px, h + 0.4, pz, pw, 0.8, pd);
     return;
   }
-  const rm = o.roofMat || M.roof(o.roofColor || '#d6bcac'); // solmuş, isli kiremit
+  const rm = o.roofMat || M.roof(o.roofColor || '#d6bcac');
   if (type === 'mansard') {
     const sl = M.slate();
     place(new T.Mesh(roofGeo(w + 0.2, d + 0.2, 3.2, 0.9, 0.9), [sl, sl]), F, 0, h + 0.13, 0);
     place(new T.Mesh(roofGeo(w - 1.6, d - 1.6, 1.3, Math.min(w, d) / 2 - 1, Math.min(w, d) / 2 - 1), [sl, sl]), F, 0, h + 3.33, 0);
     const n = Math.max(1, Math.round(w / (o.bay || 3.2)));
-    for (let i = 0; i < n; i++) { // çatı pencereleri
+    for (let i = 0; i < n; i++) {
       const u = -w / 2 + (i + 0.5) * (w / n);
       bx(M.plaster(o.trim || '#efe8da'), F, u, h + 1.55, d / 2 - 0.35, 1.2, 1.7, 1.0);
       bx(G.r() < (G.night ? 0.3 : G.dusk ? 0.18 : 0) ? M.winLit(i % 4) : M.win(i % 4), F, u, h + 1.5, d / 2 + 0.16, 0.7, 1.05, 0.04, 0, false);
@@ -1580,8 +1526,8 @@ function roof(F, w, d, h, o, wall) {
     const W = w + ov * 2, D = d + ov * 2, rh = o.roofH || Math.min(w, d) * 0.34;
     const ix = type === 'gable' ? 0 : Math.min(W, D) / 2, iz = Math.min(W, D) / 2;
     place(new T.Mesh(roofGeo(W, D, rh, ix, type === 'gable' ? D / 2 : iz), [rm, type === 'gable' ? wall : rm]), F, 0, h + 0.13, 0);
-    if (ov > 0.3) bx(M.wood('#5b4230'), F, 0, h + 0.06, 0, W - 0.1, 0.12, D - 0.1); // saçak altı
-    if (o.brackets) for (let u = -w / 2 + 0.6; u < w / 2; u += 1.2) for (const s of [-1, 1]) bx(M.wood('#5b4230'), F, u, h - 0.12, s * (d / 2 + ov * 0.45), 0.12, 0.34, ov * 0.9); // saçak konsolları
+    if (ov > 0.3) bx(M.wood('#5b4230'), F, 0, h + 0.06, 0, W - 0.1, 0.12, D - 0.1);
+    if (o.brackets) for (let u = -w / 2 + 0.6; u < w / 2; u += 1.2) for (const s of [-1, 1]) bx(M.wood('#5b4230'), F, u, h - 0.12, s * (d / 2 + ov * 0.45), 0.12, 0.34, ov * 0.9);
   }
   const nc = o.chimneys ?? 2;
   for (let k = 0; k < nc; k++) {
@@ -1602,13 +1548,12 @@ function blob(seed, w = 18, h = 14) {
   geo.computeVertexNormals();
   return geo;
 }
-// Yaprak kartı dokusu: saydam zemin üzerinde üst üste binen tek tek yapraklar.
-const LEAFCARD = {}, YAPRAK = { yaz: [104, 76, 128, 70, 60, 42], guz: [214, 41, 138, 74, 50, 34], zeytin: [138, 66, 150, 62, 112, 56] }; // [kırmızı, oynama, yeşil, oynama, mavi, oynama]
+const LEAFCARD = {}, YAPRAK = { yaz: [104, 76, 128, 70, 60, 42], guz: [214, 41, 138, 74, 50, 34], zeytin: [138, 66, 150, 62, 112, 56] };
 function leafCard(kart) {
   if (LEAFCARD[kart]) return LEAFCARD[kart];
   const q = YAPRAK[kart];
   const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d'), r = rng('yaprak-karti'), n = kart === 'yaz' ? 1300 : 950; // sonbaharda taç seyrelir
+  const g = c.getContext('2d'), r = rng('yaprak-karti'), n = kart === 'yaz' ? 1300 : 950;
   for (let i = 0; i < n; i++) {
     const a = r() * PI * 2, d = Math.pow(r(), 0.6) * 230, x = 256 + Math.cos(a) * d, y = 256 + Math.sin(a) * d * 0.9;
     const l = 9 + r() * 12, t = r() * PI * 2, k = 0.6 + r() * 0.4;
@@ -1630,12 +1575,11 @@ function otCard() {
     const x = 14 + r() * 228, b = 40 + r() * 80, e = (r() - 0.5) * 50, k = 0.6 + r() * 0.4;
     g.strokeStyle = `rgb(${(228 + r() * 27) * k | 0},${(212 + r() * 30) * k | 0},${(158 + r() * 40) * k | 0})`; g.lineWidth = 1.6 + r() * 2.2;
     g.beginPath(); g.moveTo(x, 130); g.quadraticCurveTo(x + e * 0.2, 128 - b * 0.6, x + e, 128 - b); g.stroke();
-    if (r() < 0.3) { g.fillStyle = g.strokeStyle; g.beginPath(); g.ellipse(x + e, 128 - b, 2.4, 7, e * 0.02, 0, PI * 2); g.fill(); } // başak
+    if (r() < 0.3) { g.fillStyle = g.strokeStyle; g.beginPath(); g.ellipse(x + e, 128 - b, 2.4, 7, e * 0.02, 0, PI * 2); g.fill(); }
   }
   OTCARD = new T.CanvasTexture(c); OTCARD.colorSpace = T.SRGBColorSpace; OTCARD.anisotropy = maxAniso;
   return OTCARD;
 }
-// Rüzgârda dalgalanan ot öbekleri. olur(x, z) yanlışsa o noktaya ot konmaz.
 function otlar(x0, x1, z0, z1, n, cols, boy = 0.4, olur = () => true) {
   const r = G.r; n = Math.round(n * az());
   for (let i = 0; i < n; i++) {
@@ -1644,7 +1588,6 @@ function otlar(x0, x1, z0, z1, n, cols, boy = 0.4, olur = () => true) {
     for (const da of [0, PI / 2]) put(PLANE, m, null, x, h / 2 - 0.02, z, h * 2, h, 1, 0, a + da, 0, false);
   }
 }
-// Ağacın tacı yakındaki bir binaya (büyük çarpışma kutusu) taşacaksa tac daraltılır; sığmıyorsa ağaç dikilmez.
 function treeRoom(x, z) {
   let d = Infinity;
   for (const [a, b, c, e] of G.col) {
@@ -1656,7 +1599,7 @@ function treeRoom(x, z) {
 function tree(x, z, s = 1, kind = 'yaprak') {
   const reach = (kind === 'zeytin' ? 2.6 : 4.8) * s, room = treeRoom(x, z);
   if (room < 1.6) return;
-  const hs = clamp((room - 0.3) / reach, 0.42, 1); // tacın yatay ölçeği
+  const hs = clamp((room - 0.3) / reach, 0.42, 1);
   const r = G.r, bark = M.bark(kind === 'zeytin' ? '#a89d8c' : '#8e8478');
   const guz = G.mevsim === 'guz', kis = G.mevsim === 'kis', kart = guz ? 'guz' : kind === 'zeytin' ? 'zeytin' : 'yaz';
   const tones = guz ? ['#ffffff', '#ffd9a8', '#f2b48a', '#e8e0a0'] : kind === 'zeytin' ? ['#ffffff', '#e4eadc', '#d2dcc8'] : kind === 'cinar' ? ['#dfe2b4', '#c8d0a0', '#e8e2b8'] : ['#d2d8a8', '#bcc894', '#e0dcb0'];
@@ -1674,9 +1617,9 @@ function tree(x, z, s = 1, kind = 'yaprak') {
   } else {
     const th = (2.8 + r() * 0.8) * s;
     put(LIMB, bark, null, x, 0, z, 0.38 * s, th, 0.38 * s);
-    for (const a of [0, 2.1, 4.2]) put(LIMB, bark, null, x + Math.cos(a) * 0.12 * s, 0, z + Math.sin(a) * 0.12 * s, 0.14 * s, 0.5 * s, 0.14 * s, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); // kök çıkıntıları
+    for (const a of [0, 2.1, 4.2]) put(LIMB, bark, null, x + Math.cos(a) * 0.12 * s, 0, z + Math.sin(a) * 0.12 * s, 0.14 * s, 0.5 * s, 0.14 * s, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
     const nb = 5 + ((r() * 2) | 0);
-    for (let k = 0; k < nb; k++) { // ana dallar ve uçlarında yaprak kümeleri
+    for (let k = 0; k < nb; k++) {
       const a = (k / nb) * PI * 2 + r() * 0.6, tilt = (0.45 + r() * 0.4) * hs, len = (2.2 + r() * 1.2) * s, y0 = th * (0.82 + r() * 0.18);
       put(LIMB, bark, null, x, y0, z, 0.15 * s, len, 0.15 * s, Math.sin(a) * tilt, 0, -Math.cos(a) * tilt);
       const ex = x + Math.cos(a) * Math.sin(tilt) * len, ey = y0 + Math.cos(tilt) * len, ez = z + Math.sin(a) * Math.sin(tilt) * len;
@@ -1689,14 +1632,14 @@ function tree(x, z, s = 1, kind = 'yaprak') {
     }
     clumps.push([x, th + 3.0 * s, z, 1.9 * s]);
   }
-  if (kis) { // yapraksız taç: uçlara doğru incelen sürgünler
+  if (kis) {
     for (const [cx, cy, cz, R] of clumps) for (let k = 0; k < 5; k++) put(LIMB, bark, null, cx, cy - 0.45 * s, cz, 0.026 * s, R * (0.9 + r() * 0.7), 0.026 * s, (r() - 0.5) * 1.7, 0, (r() - 0.5) * 1.7);
     return collide(x, z, 0.6 * s, 0.6 * s);
   }
   const my = clumps.reduce((t, c) => t + c[1], 0) / clumps.length;
   for (const [cx, cy, cz, R0] of clumps) {
     const R = R0 * (0.55 + 0.45 * hs);
-    put(CORES[(r() * 3) | 0], inner, null, cx, cy, cz, R * 0.8, R * 0.62, R * 0.8, 0, r() * 6, 0); // gölgeli iç hacim
+    put(CORES[(r() * 3) | 0], inner, null, cx, cy, cz, R * 0.8, R * 0.62, R * 0.8, 0, r() * 6, 0);
     const n = 9 + ((r() * 3) | 0);
     for (let k = 0; k < n; k++) {
       const m = M.foliage(tones[(r() * tones.length) | 0], kart), sz = R * (1.35 + r() * 0.6), px = cx + (r() - 0.5) * R * 1.3, py = cy + (r() - 0.4) * R, pz = cz + (r() - 0.5) * R * 1.3;
@@ -1718,17 +1661,17 @@ function lamp(x, z, o = {}) {
   const iron = M.iron('#22201d'), h = o.h || 4.2, lit = G.night || G.dusk || o.lit;
   put(BASE, iron, null, x, 0.06, z, 0.52, 0.12, 0.52);
   put(BASE, iron, null, x, 0.42, z, 0.34, 0.62, 0.34);
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * PI * 2; bx(iron, null, x + Math.cos(a) * 0.15, 0.42, z + Math.sin(a) * 0.15, 0.03, 0.5, 0.03, -a); } // yivler
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * PI * 2; bx(iron, null, x + Math.cos(a) * 0.15, 0.42, z + Math.sin(a) * 0.15, 0.03, 0.5, 0.03, -a); }
   put(SPH, iron, null, x, 0.8, z, 0.24, 0.1, 0.24);
   put(TAPER, iron, null, x, 0.8 + (h - 0.8) / 2, z, 1, h - 0.8, 1);
   for (const y of [1.5, h - 0.6]) put(TORUS, iron, null, x, y, z, 0.13, 0.13, 0.25, PI / 2, 0, 0);
-  bx(iron, null, x, h - 0.85, z, 0.86, 0.03, 0.03); // merdiven dayama kolu
+  bx(iron, null, x, h - 0.85, z, 0.86, 0.03, 0.03);
   for (const sx of [-1, 1]) put(SPH, iron, null, x + sx * 0.43, h - 0.85, z, 0.06, 0.06, 0.06);
   const ly = h + 0.04, gh = 0.64;
   put(CYL6, iron, null, x, ly, z, 0.46, 0.05, 0.46);
   put(SPH, iron, null, x, ly - 0.06, z, 0.12, 0.12, 0.12);
   put(LANT, lit ? M.emit('#ffc982', 2.2) : M.glass(), null, x, ly + gh / 2 + 0.03, z, 1, gh, 1, 0, 0, 0, false);
-  for (let k = 0; k < 6; k++) { // fener kafesinin köşe çubukları
+  for (let k = 0; k < 6; k++) {
     const a = (k / 6) * PI * 2;
     put(BOX, iron, null, x + Math.cos(a) * 0.25, ly + gh / 2 + 0.03, z + Math.sin(a) * 0.25, 0.022, gh + 0.04, 0.022, Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15);
   }
@@ -1744,12 +1687,12 @@ function bench(x, z, ry = 0) {
   for (let k = 0; k < 5; k++) bx(wood, F, 0, 0.445, -0.2 + k * 0.096, 1.9, 0.035, 0.078);
   for (let k = 0; k < 3; k++) put(BOX, wood, F, 0, 0.62 + k * 0.12, -0.31 - k * 0.028, 1.9, 0.085, 0.03, -0.24, 0, 0);
   for (const sx of [-0.86, 0.86]) {
-    put(BOX, iron, F, sx, 0.22, 0.17, 0.05, 0.47, 0.05, 0.16, 0, 0);           // ön ayak
-    put(BOX, iron, F, sx, 0.5, -0.27, 0.05, 1.02, 0.05, -0.24, 0, 0);          // arka ayak ve sırt
-    bx(iron, F, sx, 0.41, -0.04, 0.05, 0.04, 0.52);                            // oturak taşıyıcı
-    put(BOX, iron, F, sx, 0.66, 0.02, 0.05, 0.035, 0.42, 0.12, 0, 0);          // kolçak
-    put(TORUS, iron, F, sx, 0.6, 0.22, 0.13, 0.13, 0.13, 0, PI / 2, 0);        // kolçak kıvrımı
-    put(TORUS, iron, F, sx, 0.2, -0.05, 0.16, 0.16, 0.16, 0, PI / 2, 0);       // yan süs
+    put(BOX, iron, F, sx, 0.22, 0.17, 0.05, 0.47, 0.05, 0.16, 0, 0);
+    put(BOX, iron, F, sx, 0.5, -0.27, 0.05, 1.02, 0.05, -0.24, 0, 0);
+    bx(iron, F, sx, 0.41, -0.04, 0.05, 0.04, 0.52);
+    put(BOX, iron, F, sx, 0.66, 0.02, 0.05, 0.035, 0.42, 0.12, 0, 0);
+    put(TORUS, iron, F, sx, 0.6, 0.22, 0.13, 0.13, 0.13, 0, PI / 2, 0);
+    put(TORUS, iron, F, sx, 0.2, -0.05, 0.16, 0.16, 0.16, 0, PI / 2, 0);
     for (const sz of [0.21, -0.38]) put(SPH, iron, F, sx, 0.02, sz, 0.08, 0.05, 0.1);
   }
   bx(iron, F, 0, 0.21, 0, 0.04, 0.42, 0.04);
@@ -1767,7 +1710,6 @@ function sidewalk(x0, x1, z0, z1) {
   const edge = x0 < 0 ? x1 : x0;
   slab(M.stone('#b8ae9b'), 0.26, 0.17, z1 - z0, edge, 0.085, (z0 + z1) / 2, 2);
 }
-// Kale tepesi: tepesi düz, yamaçları kıvrımlı arazi. hY(x, z) yükseklik verir; evler ve surlar yamaca oturur.
 function tepe(cx, cz, R, H, top, color) {
   const sm = (t) => t * t * (3 - 2 * t);
   const hY = (x, z) => {
@@ -1784,8 +1726,6 @@ function tepe(cx, cz, R, H, top, color) {
   G.group.add(m);
   return hY;
 }
-// Ankara Kalesi: kayalık düzlüğü saran iç kale, sık aralı beşgen (pruva biçimli) burçlar, devşirme mermer bloklar,
-// en yüksek noktada Akkale; yamaçta ikinci sur ve kerpiç-ahşap eski Ankara evleri.
 function kale(cx, cz, hY) {
   const st = M.moloz('#93887a'), sp = M.stone('#ddd6c8'), r = G.r;
   if (!CYL5) CYL5 = new T.CylinderGeometry(0.5, 0.5, 1, 5);
@@ -1802,8 +1742,8 @@ function kale(cx, cz, hY) {
       place(wbox(st, len + 0.6, top - base, 2.4, 2.6), null, mx, (base + top) / 2, mz, { ry: ang });
       const F = frameAt(mx, top, mz, ang);
       for (let m = -len / 2 + 0.6; m < len / 2 - 0.3; m += 1.5) bx(st, F, m, 0.55, -0.7, 0.8, 1.1, 1.0);
-      for (let j = 0; j < 3; j++) bx(sp, F, (r() - 0.5) * (len - 2), -2 - r() * (h - 3), -1.22, 0.8 + r() * 1.4, 0.4 + r() * 0.4, 0.06, 0, false); // devşirme mermer
-      for (let j = 0; j < 2; j++) bx(M.paint('#1d1914'), F, (r() - 0.5) * (len - 3), -1.6, -1.22, 0.22, 0.7, 0.04, 0, false); // mazgal
+      for (let j = 0; j < 3; j++) bx(sp, F, (r() - 0.5) * (len - 2), -2 - r() * (h - 3), -1.22, 0.8 + r() * 1.4, 0.4 + r() * 0.4, 0.06, 0, false);
+      for (let j = 0; j < 2; j++) bx(M.paint('#1d1914'), F, (r() - 0.5) * (len - 3), -1.6, -1.22, 0.22, 0.7, 0.04, 0, false);
     }
     if (tower) for (let k = 0; k <= N; k++) {
       const P = pts[k], base = P.y - 2.5, top = P.y + h + 2.6, ox = Math.cos(P.a) * 1.6, oz = Math.sin(P.a) * 1.6;
@@ -1812,28 +1752,24 @@ function kale(cx, cz, hY) {
     }
     return pts;
   };
-  // kayalık: düzlüğün kenarında andezit kaya çıkıntıları
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * PI * 2 + r() * 0.3, x = cx + Math.cos(a) * 33, z = cz + Math.sin(a) * 25, g = blob(k * 3.1).scale(7 + r() * 5, 4 + r() * 3, 6 + r() * 4);
     place(new T.Mesh(g, M.stone('#7a7164')), null, x, hY(x, z) - 1.2, z, { ry: r() * PI });
   }
   const inner = ring(30, 22, 14, 8.5, 0, PI * 2, 6.4);
-  ring(48, 40, 9, 5.5, PI * 1.05, PI * 1.95, 5.2); // yamaçtaki dış sur (şehre bakan yüz)
-  // Akkale: en yüksek köşede kare kule
+  ring(48, 40, 9, 5.5, PI * 1.05, PI * 1.95, 5.2);
   const T0 = inner.reduce((a, b) => (b.z < a.z && b.x < cx ? b : a), inner[0]), ty = T0.y + 15;
   place(wbox(st, 8, ty - T0.y + 2, 8, 2.6), null, T0.x, (T0.y - 2 + ty) / 2, T0.z);
   for (let m = 0; m < 4; m++) for (let j = -2; j <= 2; j++) { const b = (m * PI) / 2; bx(st, null, T0.x + Math.cos(b) * 3.7 - Math.sin(b) * j * 1.5, ty + 0.55, T0.z + Math.sin(b) * 3.7 + Math.cos(b) * j * 1.5, 0.9, 1.1, 0.9, b); }
   for (const yy of [ty - 4, ty - 8]) bx(M.paint('#1d1914'), null, T0.x, yy, T0.z - 4.03, 0.3, 1.1, 0.06, 0, false);
-  // şehre bakan kale kapısı
   const gi = inner.reduce((a, b) => (b.z < a.z ? b : a), inner[0]), F = frameAt(gi.x, gi.y, gi.z - 1.3, 0);
   put(ARCH, M.paint('#15110d'), F, 0, 3.2, 0, 3.2, 3.2, 0.1, 0, 0, 0, false);
   bx(M.paint('#15110d'), F, 0, 1.6, 0, 3.2, 3.2, 0.1, 0, false);
   put(ARCH, sp, F, 0, 3.2, -0.05, 4.2, 4.2, 0.12);
-  // yamaca tırmanan eski Ankara evleri: taş zemin, kerpiç/ahşap üst kat, cumba, solmuş kiremit
   const cols = ['#c9b48e', '#bfa883', '#d4c3a0', '#b8a07c', '#cbb593'], placed = [];
   for (let k = 0; k < 60; k++) {
     const a = PI * 1.12 + r() * PI * 0.76, d = 42 + r() * 44, x = cx + Math.cos(a) * d * 1.05, z = cz + Math.sin(a) * d * 0.9;
-    if (Math.hypot(x - cx, z - cz) < 38 || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 11)) continue; // evler üst üste binmez
+    if (Math.hypot(x - cx, z - cz) < 38 || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 11)) continue;
     placed.push([x, z]);
     const w = 6 + r() * 3, y0 = hY(x + Math.cos(a) * 3.5, z + Math.sin(a) * 3.5) - 1.1;
     building({ x, z, y: y0, w, d: 6.5, h: 5.8 + r() * 1.2, ry: PI / 2 - a + (r() - 0.5) * 0.35, floors: 2, color: cols[k % cols.length], stoneGround: true, stoneColor: '#b7aa94', roof: 'hip', eave: 0.7, chimneys: 1, cumba: r() < 0.5, cumbaWood: r() < 0.5, shutters: r() < 0.3 ? '#5b4a36' : undefined, door: r() < 0.5 });
@@ -1879,7 +1815,7 @@ function mosque(x, z, ry = 0, s = 1) {
   cyl(st, F, 0, 9.6 * s, 0, 5.6 * s, 1.4 * s);
   put(HEMI, lead, F, 0, 10.3 * s, 0, 12 * s, 9 * s, 12 * s);
   cyl(M.gold(), F, 0, 15.6 * s, 0, 0.08, 1.4 * s, CYL6);
-  bx(st, F, 0, 2.8 * s, 9.6 * s, 16 * s, 0.6 * s, 3.2 * s); // son cemaat yeri saçağı
+  bx(st, F, 0, 2.8 * s, 9.6 * s, 16 * s, 0.6 * s, 3.2 * s);
   for (let k = 0; k < 5; k++) { cyl(st, F, -6.4 * s + k * 3.2 * s, 1.3 * s, 10.9 * s, 0.25 * s, 2.6 * s); put(HEMI, lead, F, -6.4 * s + k * 3.2 * s, 3.1 * s, 9.6 * s, 2.6 * s, 1.6 * s, 2.6 * s); }
   for (let k = -1; k <= 1; k++) windowAt(F.clone().multiply(new T.Matrix4().makeTranslation(0, 0, 8 * s)), k * 4 * s, 4 * s, 1.1 * s, 2.4 * s, { arch: true, trim: '#e7dfcd' });
   collide(x, z + 1.5 * s, 16 * s, 19 * s, ry);
@@ -1891,24 +1827,23 @@ function track(x, z0, z1, y = 0) {
   for (const s of [-0.72, 0.72]) { bx(iron, null, x + s, y + 0.42, zc, 0.08, 0.14, len); bx(iron, null, x + s, y + 0.36, zc, 0.16, 0.03, len, 0, false); }
   for (let zz = z0 + 0.3; zz < z1; zz += 0.68) bx(wood, null, x, y + 0.33, zz, 2.5, 0.12, 0.24, 0, false);
 }
-// Oymalı yaldız çerçeve (1890-1910): dış silme, koyu kasetta, iç yaldız pervaz, köşe ve orta süsler.
 function frame1900(F, u, v, w, h, kind, lit = true) {
   const gold = M.gold(), dark = M.paint('#4a3519'), b = Math.max(0.16, w * 0.12), big = kind === 'portre';
   bx(gold, F, u, v, 0.05, w + 2 * b, h + 2 * b, 0.1);
-  for (const sy of [-1, 1]) bx(gold, F, u, v + sy * (h / 2 + b - 0.03), 0.12, w + 2 * b, 0.06, 0.08, 0, false); // dış silme
+  for (const sy of [-1, 1]) bx(gold, F, u, v + sy * (h / 2 + b - 0.03), 0.12, w + 2 * b, 0.06, 0.08, 0, false);
   for (const sx of [-1, 1]) bx(gold, F, u + sx * (w / 2 + b - 0.03), v, 0.12, 0.06, h + 2 * b, 0.08, 0, false);
-  bx(dark, F, u, v, 0.11, w + b * 1.1, h + b * 1.1, 0.02, 0, false); // kasetta
-  for (const sy of [-1, 1]) bx(gold, F, u, v + sy * (h / 2 + 0.02), 0.13, w + 0.08, 0.04, 0.04, 0, false); // iç pervaz
+  bx(dark, F, u, v, 0.11, w + b * 1.1, h + b * 1.1, 0.02, 0, false);
+  for (const sy of [-1, 1]) bx(gold, F, u, v + sy * (h / 2 + 0.02), 0.13, w + 0.08, 0.04, 0.04, 0, false);
   for (const sx of [-1, 1]) bx(gold, F, u + sx * (w / 2 + 0.02), v, 0.13, 0.04, h + 0.08, 0.04, 0, false);
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { // köşe süsleri
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
     put(BOX, gold, F, u + sx * (w / 2 + b * 0.55), v + sy * (h / 2 + b * 0.55), 0.15, b * 1.05, b * 1.05, 0.08, 0, 0, PI / 4);
     put(HEMI, gold, F, u + sx * (w / 2 + b * 0.55), v + sy * (h / 2 + b * 0.55), 0.18, b * 0.7, b * 0.7, b * 0.5, PI / 2, 0, 0);
   }
-  for (const sy of [-1, 1]) put(HEMI, gold, F, u, v + sy * (h / 2 + b * 0.55), 0.14, b * (big ? 2.6 : 1.5), b * 0.9, b * 0.6, PI / 2, 0, 0); // deniz kabuğu orta süsler
+  for (const sy of [-1, 1]) put(HEMI, gold, F, u, v + sy * (h / 2 + b * 0.55), 0.14, b * (big ? 2.6 : 1.5), b * 0.9, b * 0.6, PI / 2, 0, 0);
   for (const sx of [-1, 1]) put(HEMI, gold, F, u + sx * (w / 2 + b * 0.55), v, 0.14, b * 0.9, b * 1.5, b * 0.6, PI / 2, 0, 0);
-  if (big) put(SPH, gold, F, u, v + h / 2 + b * 1.05, 0.12, b * 2.2, b * 1.2, 0.1); // kartuş
+  if (big) put(SPH, gold, F, u, v + h / 2 + b * 1.05, 0.12, b * 2.2, b * 1.2, 0.1);
   put(BOX, M.canvas(kind), F, u, v, 0.125, w, h, 0.01, 0, 0, 0, false);
-  if (lit) { // pirinç tablo lambası: diğer eserlerde çok loş, portrede belirgin
+  if (lit) {
     const y = v + h / 2 + b + 0.3, brass = M.gold();
     for (const sx of [-0.22, 0.22]) bx(brass, F, u + sx * w, y + 0.05, 0.16, 0.022, 0.022, 0.3, 0, false);
     put(CYL, brass, F, u, y, 0.32, 0.08, w * 0.62, 0.08, 0, 0, PI / 2, false);
@@ -1921,7 +1856,7 @@ function painting3d(F, u, v, w, h, kind, z0 = 0, panel = true) {
   bx(gold, F, u, v, z0 + 0.04, w + 2 * b, h + 2 * b, 0.08);
   bx(M.paint('#6f5326'), F, u, v, z0 + 0.09, w + b * 0.5, h + b * 0.5, 0.03, 0, false);
   put(BOX, M.canvas(kind), F, u, v, z0 + 0.11, w, h, 0.01, 0, 0, 0, false);
-  bx(M.paint('#efe6d4'), F, u + w / 2 - 0.12, v - h / 2 - b - 0.14, z0 + 0.02, 0.24, 0.12, 0.02, 0, false); // künye etiketi
+  bx(M.paint('#efe6d4'), F, u + w / 2 - 0.12, v - h / 2 - b - 0.14, z0 + 0.02, 0.24, 0.12, 0.02, 0, false);
   if (G.pictureLights) {
     const y = v + h / 2 + b + 0.22, brass = M.gold();
     for (const sx of [-0.25, 0.25]) bx(brass, F, u + sx * w, y + 0.06, z0 + 0.14, 0.025, 0.025, 0.26, 0, false);
@@ -1929,7 +1864,7 @@ function painting3d(F, u, v, w, h, kind, z0 = 0, panel = true) {
     bx(M.emit('#ffdcaa', 2.4), F, u, y - 0.035, z0 + 0.29, w * 0.66, 0.012, 0.03, 0, false);
     G.lamps.push(Object.assign(V(u, y - 0.25, z0 + 0.55).applyMatrix4(F), { i: kind === 'portre' ? 7 : G.picI || 5, d: 4.5, c: '#ffd9a6', pri: kind === 'portre' ? 99 : 0 }));
   }
-  if (panel) { // duvardaki çıtalı pano
+  if (panel) {
     const tr = M.plaster('#efe8d8'), pw = w + 2 * b + 1.0, ph = h + 2 * b + 1.0;
     for (const sy of [-1, 1]) bx(tr, F, u, v + (sy * ph) / 2, z0 + 0.03, pw + 0.06, 0.06, 0.05, 0, false);
     for (const sx of [-1, 1]) bx(tr, F, u + (sx * pw) / 2, v, z0 + 0.03, 0.06, ph, 0.05, 0, false);
@@ -1943,19 +1878,14 @@ function room(x0, x1, z0, z1, h, o) {
     slab(o.wall, sw, h, sd, x, h / 2, z, 2.4, { cast: false });
   G.bounds = [x0 + 0.4, x1 - 0.4, z0 + 0.4, z1 - 0.4];
 }
-// Duvarın oda içine bakan yüzü için çerçeve (iç cephe öğeleri buna göre yerleşir).
 const wallFrame = (side, x0, x1, z0, z1) => ({
   n: frameAt((x0 + x1) / 2, 0, z0, 0), s: frameAt((x0 + x1) / 2, 0, z1, PI),
   w: frameAt(x0, 0, (z0 + z1) / 2, PI / 2), e: frameAt(x1, 0, (z0 + z1) / 2, -PI / 2)
 })[side];
 
-// =====================================================================
-// Mekân öğeleri
-// =====================================================================
 const TR = ['ECZANE', 'KIRTASİYE', 'TERZİHANE', 'LOKANTA', 'KİTAPÇI', 'SAATÇİ', 'BERBER', 'KUNDURACI', 'MANİFATURA', 'FOTOĞRAFHANE', 'PASTAHANE', 'ATTAR'];
 const DE = ['CAFÉ', 'BÄCKEREI', 'TABAK', 'BUCHHANDLUNG', 'UHREN', 'APOTHEKE', 'KONDITOREI', 'HUTMACHER', 'PHOTOGRAPHIE', 'DELIKATESSEN', 'SCHNEIDEREI', 'WEINSTUBE'];
 
-// Ahşap elektrik ve telgraf direkleri, aralarında teller.
 function poles(x, z0, z1, step = 26) {
   const wood = M.wood('#7a6048'), zs = [];
   for (let z = z0; z >= z1; z -= step) {
@@ -1967,7 +1897,6 @@ function poles(x, z0, z1, step = 26) {
   }
   for (let i = 1; i < zs.length; i++) for (const dx of [-0.75, -0.25, 0.25, 0.75]) bx(M.iron('#222222'), null, x + dx, 7.72, (zs[i - 1] + zs[i]) / 2, 0.035, 0.035, step, 0, false);
 }
-// Taş bahçe duvarı; kiremit örtülü, isteğe bağlı ahşap kapılı.
 function gardenWall(x, z, len, ry, gate) {
   const F = frameAt(x, 0, z, ry), st = M.moloz('#d6cab2'), h = 2.1;
   if (gate) {
@@ -1980,7 +1909,6 @@ function gardenWall(x, z, len, ry, gate) {
   bx(M.roof(), F, 0, h + 0.06, 0, len + 0.1, 0.12, 0.8);
   collide(x, z, len, 0.6, ry);
 }
-// Birinci Ulusal Mimarlık üslubunda kubbeli köşe kulesi.
 function kule(x, z, h) {
   const st = M.stone('#e2d3b2');
   place(wbox(st, 4.4, h, 4.4, 3), null, x, h / 2, z);
@@ -1992,7 +1920,6 @@ function kule(x, z, h) {
   for (let f = 0; f < 3; f++) windowAt(frameAt(x, 0, z + 2.2), 0, 2 + f * 4.6, 0.8, 1.7, { pointed: true, trim: '#efe5d0' });
   collide(x, z, 4.4, 4.4);
 }
-// Zafer Sütunu: kırmızı granit kaide ve sütunlu galeri, yivli gövde, yaldızlı top namlusu halkaları, kanatlı Viktorya.
 function siegessaule(cx, cz) {
   const stn = M.stone('#d6c6a6'), red = M.stone('#a2645a'), gold = M.gold();
   slab(stn, 13, 2, 13, cx, 1, cz); slab(red, 9.5, 2.6, 9.5, cx, 3.3, cz);
@@ -2018,13 +1945,10 @@ function siegessaule(cx, cz) {
   put(TORUS, gold, null, cx + 1.45, 52.3, cz, 1.0, 1.0, 1.0, PI / 2, 0, 0);
   collide(cx, cz, 13, 13);
 }
-// Çim ve ot öbekleri (duvar dipleri, kaldırım kenarları).
-// Parkta yere düşmüş yapraklar.
 function leaves(x0, x1, z0, z1, n) {
   const r = G.r, cols = ['#c98a34', '#b5642a', '#d9ab4c', '#9a5a2c'];
   for (let i = 0; i < n; i++) { const b = 0.13 + r() * 0.1; put(LEAF, mat('yer' + cols[i % 4], () => std({ color: cols[i % 4], roughness: 0.62, side: T.DoubleSide }, 'kuru')), null, x0 + r() * (x1 - x0), 0.045 + r() * 0.012, z0 + r() * (z1 - z0), b, 1, b, (r() - 0.5) * 0.3, r() * 6, (r() - 0.5) * 0.3, false); }
 }
-// Taş bordürlü çiçek tarhı.
 function flowerBed(x, z, w, l) {
   const r = G.r;
   slab(M.stone('#cfc4ad'), w + 0.3, 0.3, l + 0.3, x, 0.15, z, 2, { cast: false });
@@ -2037,7 +1961,6 @@ function flowerBed(x, z, w, l) {
   }
   collide(x, z, w + 0.3, l + 0.3);
 }
-// Gazete ve tütün kulübesi: sekizgen gövde, ilan kaplı, sivri çatı.
 function kiosk(x, z, ry = 0) {
   const F = frameAt(x, 0, z, ry), green = M.paint('#3a4a3c');
   put(CYL, green, F, 0, 0.5, 0, 2.2, 1.0, 2.2);
@@ -2047,10 +1970,9 @@ function kiosk(x, z, ry = 0) {
   put(SPH, M.gold(), F, 0, 3.6, 0, 0.18, 0.18, 0.18);
   bx(M.vitrin(), F, 0, 1.5, 1.06, 1.0, 0.7, 0.04, 0, false);
   bx(M.wood('#7a5a3c'), F, 0, 1.12, 1.2, 1.3, 0.06, 0.35);
-  for (let k = 0; k < 6; k++) bx(M.paint(['#efe6d0', '#e8dcc0'][k % 2]), F, -0.5 + k * 0.2, 1.17, 1.22, 0.17, 0.02, 0.24, 0, false); // gazeteler
+  for (let k = 0; k < 6; k++) bx(M.paint(['#efe6d0', '#e8dcc0'][k % 2]), F, -0.5 + k * 0.2, 1.17, 1.22, 0.17, 0.02, 0.24, 0, false);
   collide(x, z, 2.4, 2.4);
 }
-// Pişmiş toprak saksı, içinde çalı.
 function saksi(x, z, s = 1) {
   put(CYL, M.brick('#d08a64'), null, x, 0.28 * s, z, 0.5 * s, 0.56 * s, 0.5 * s);
   put(CYL, M.brick('#c07a54'), null, x, 0.58 * s, z, 0.58 * s, 0.06 * s, 0.58 * s);
@@ -2058,31 +1980,27 @@ function saksi(x, z, s = 1) {
   if (G.r() < 0.6) for (let k = 0; k < 4; k++) put(SPH, M.paint('#b3261e'), null, x + (G.r() - 0.5) * 0.4 * s, 1.0 * s, z + (G.r() - 0.5) * 0.4 * s, 0.1, 0.08, 0.1, 0, 0, 0, false);
   collide(x, z, 0.6 * s, 0.6 * s);
 }
-// Toprak küp.
 function kup(x, z) {
   put(SPH, M.brick('#c88660'), null, x, 0.45, z, 0.7, 0.85, 0.7);
   put(CYL, M.brick('#b8765a'), null, x, 0.88, z, 0.36, 0.14, 0.36);
   collide(x, z, 0.7, 0.7);
 }
-// Duvar dibine istiflenmiş odun.
 function odun(x, z, ry) {
   const F = frameAt(x, 0, z, ry), r = G.r;
   for (let row = 0; row < 4; row++) for (let k = 0; k < 7 - row; k++) put(CYL, M.bark('#c8b49a'), F, -0.9 + k * 0.26 + row * 0.13, 0.12 + row * 0.22, 0, 0.24, 0.9 + r() * 0.2, 0.24, PI / 2, 0, 0);
   collide(x, z, 1, 2, ry);
 }
-// Bahçe kapısı üstünde asma çardağı.
 function asma(x, z, ry, w) {
   const F = frameAt(x, 0, z, ry), wood = M.wood('#6b4a30');
   for (const s of [-1, 1]) bx(wood, F, s * w * 0.6, 1.5, 1.2, 0.1, 3.0, 0.1);
   for (let k = -1; k <= 1; k++) bx(wood, F, k * w * 0.4, 3.0, 0.6, 0.08, 0.08, 1.6);
   for (let k = 0; k < 6; k++) put(CROWNS[k % 3], M.leaf('#a6b47a'), F, (G.r() - 0.5) * w * 1.4, 3.1 + G.r() * 0.3, 0.2 + G.r() * 1.0, 1.0, 0.45, 0.9);
-  for (let k = 0; k < 4; k++) { // üzüm salkımı: sapı ve aşağı doğru incelen küçük taneler
+  for (let k = 0; k < 4; k++) {
     const cx = (G.r() - 0.5) * w, cz = 0.5 + G.r() * 0.8, gm = M.paint('#4a3346');
     bx(M.wood('#5a4a30'), F, cx, 3.0, cz, 0.015, 0.12, 0.015, 0, false);
     for (let j = 0; j < 9; j++) { const t = j / 9, rr = 0.07 * (1 - t); put(SPH, gm, F, cx + Math.cos(j * 2.4) * rr, 2.92 - t * 0.24, cz + Math.sin(j * 2.4) * rr, 0.055, 0.055, 0.055, 0, 0, 0, false); }
   }
 }
-// Duvara yaslanmış bisiklet.
 function bisiklet(x, z, ry) {
   const F = frameAt(x, 0, z, ry + PI / 2), iron = M.iron('#2a2826');
   for (const s of [-0.55, 0.55]) put(TORUS, iron, F, s, 0.35, 0, 0.7, 0.7, 0.35, 0, 0, 0, false);
@@ -2100,7 +2018,6 @@ function hydrant(x, z) {
   put(CYL, m, null, x, 0.55, z, 0.1, 0.4, 0.1, 0, 0, PI / 2);
   collide(x, z, 0.3, 0.3);
 }
-// Kaldırımda kahve masası ve iki sandalye.
 function cafeTable(x, z) {
   const iron = M.iron();
   cyl(iron, null, x, 0.37, z, 0.04, 0.74, CYL6); cyl(M.marble(), null, x, 0.76, z, 0.36, 0.03);
@@ -2113,7 +2030,6 @@ function cafeTable(x, z) {
   }
   collide(x, z, 0.9, 1.7);
 }
-// Kabare masasında bardaklar, şişe, kül tablası.
 function tableSet(x, z) {
   const r = G.r, gl = mat('kadeh', () => std({ color: '#e8eef0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.45, envMapIntensity: 2 }));
   for (let k = 0; k < 2 + ((r() * 2) | 0); k++) {
@@ -2124,7 +2040,6 @@ function tableSet(x, z) {
   if (r() < 0.5) put(CYL6, mat('bottle1', () => std({ color: '#6b3a1e', roughness: 0.12, metalness: 0.3 })), null, x - 0.2, 0.93, z + 0.1, 0.08, 0.3, 0.08, 0, 0, 0, false);
   put(CYL, M.gold(), null, x + 0.22, 0.79, z - 0.15, 0.14, 0.02, 0.14, 0, 0, 0, false);
 }
-// Ayaklı portmanto, üstünde palto ve şapka.
 function vestiyer(x, z) {
   const w = M.wood('#3a2416');
   cyl(w, null, x, 0.9, z, 0.03, 1.8, CYL6);
@@ -2133,16 +2048,15 @@ function vestiyer(x, z) {
   put(CYL, M.velvet('#4a3a2a'), null, x, 1.84, z, 0.3, 0.1, 0.3); put(CYL, M.velvet('#4a3a2a'), null, x, 1.92, z, 0.2, 0.14, 0.2);
   collide(x, z, 0.5, 0.5);
 }
-// Galeri girişinde katalog kürsüsü.
 function kursu(x, z, ry) {
   const F = frameAt(x, 0, z, ry), w = M.wood('#7a5234'), dk = M.wood('#4a3020');
-  bx(dk, F, 0, 0.04, 0, 0.56, 0.08, 0.46);                                  // kaide
+  bx(dk, F, 0, 0.04, 0, 0.56, 0.08, 0.46);
   put(BASE, w, F, 0, 0.12, 0, 0.42, 0.08, 0.36);
-  cyl(w, F, 0, 0.55, 0, 0.07, 0.86);                                        // tornalı gövde
+  cyl(w, F, 0, 0.55, 0, 0.07, 0.86);
   for (const y of [0.3, 0.8]) cyl(dk, F, 0, y, 0, 0.09, 0.05);
-  put(BOX, w, F, 0, 1.04, 0, 0.62, 0.05, 0.46, 0.3, 0, 0);                  // eğik tabla
-  put(BOX, dk, F, 0, 1.0, 0.23, 0.62, 0.06, 0.03, 0.3, 0, 0);               // defter tutucu çıta
-  for (const s of [-1, 1]) put(BOX, M.paint('#e6dcc6'), F, s * 0.14, 1.075, -0.01, 0.27, 0.015, 0.36, 0.3, 0, s * -0.06, false); // açık defter
+  put(BOX, w, F, 0, 1.04, 0, 0.62, 0.05, 0.46, 0.3, 0, 0);
+  put(BOX, dk, F, 0, 1.0, 0.23, 0.62, 0.06, 0.03, 0.3, 0, 0);
+  for (const s of [-1, 1]) put(BOX, M.paint('#e6dcc6'), F, s * 0.14, 1.075, -0.01, 0.27, 0.015, 0.36, 0.3, 0, s * -0.06, false);
   put(BOX, M.paint('#3a1c18'), F, 0, 1.065, -0.01, 0.58, 0.01, 0.4, 0.3, 0, 0, false);
   collide(x, z, 0.7, 0.6, ry);
 }
@@ -2153,7 +2067,6 @@ function bekciSandalye(x, z, ry) {
   bx(w, F, 0, 0.8, -0.21, 0.45, 0.6, 0.04);
   collide(x, z, 0.6, 0.6, ry);
 }
-// Peronda bagaj el arabası.
 function yukArabasi(x, z, ry) {
   const F = frameAt(x, 0, z, ry), wood = M.wood('#7a5a3c'), iron = M.iron();
   bx(wood, F, 0, 0.5, 0, 1.1, 0.08, 2.2);
@@ -2165,7 +2078,6 @@ function yukArabasi(x, z, ry) {
   bavul(x, 0.98, z, ry - 0.1, 0.6, 0.32, 0.22, '#e8d2b4');
   collide(x, z, 1.4, 2.6, ry);
 }
-// Deri bavul: kayışlar, tutamak, pirinç köşeler.
 function bavul(x, y, z, ry, w, h, d, c) {
   const F = frameAt(x, y, z, ry);
   bx(M.leather(c), F, 0, h / 2, 0, w, h, d);
@@ -2174,14 +2086,9 @@ function bavul(x, y, z, ry, w, h, d, c) {
   for (const sx of [-1, 1]) for (const sy of [0, 1]) bx(M.gold(), F, sx * (w / 2 - 0.02), 0.03 + sy * (h - 0.06), 0, 0.05, 0.06, d + 0.02, 0, false);
 }
 
-// =====================================================================
-// Mekânlar
-// =====================================================================
 const BUILD = {
-  // 1930'lar Ankara, Ulus: kesme taş kamu ve iş binaları, taş meydan, anıt, kale silüeti.
   ulus(p) {
     if (p.yakin) return ulusCadde();
-    // Kızıl akşamüstü (s. 6-7): güneş arkadan ve yandan gelir, karşıdaki taş cepheyi ve camları tutuşturur.
     ortam({
       sky: ['#4a5c8c', '#ffb070', '#33241f'], anti: '#cf8f8c', sun: V(-0.78, 0.2, 0.5), sunCol: '#ff9650', cloud: 0.62, fog: ['#c08a76', 0.0024], sisI: 0.3,
       hemi: ['#9a9ccc', '#5a382a', 0.75], gunes: ['#ff8a48', 4.2], envI: 0.6, exposure: 0.86, uzunGolge: true, lambalar: true,
@@ -2193,18 +2100,16 @@ const BUILD = {
     plane(M.slabs('#f0e8d8'), 62, 62, 3.2, 0, 0, 0.16);
     slab(M.stone('#cfc4ad'), 62.4, 0.16, 62.4, 0, 0.07, 0, 2, { cast: false });
     curbRect(-31.2, 31.2, -31.2, 31.2, 0.2);
-    for (const s of [-1, 1]) { // meydanı bölen taş bantlar
+    for (const s of [-1, 1]) {
       bx(M.stone('#c2b69c'), null, s * 7, 0.165, 0, 0.6, 0.02, 62, 0, false);
       bx(M.stone('#c2b69c'), null, 0, 0.165, s * 7 - 4, 62, 0.02, 0.6, 0, false);
     }
-    // anıt
     const st = M.stone('#e6dcc8');
     slab(st, 10, 0.5, 10, 0, 0.4, -4); slab(st, 8, 0.5, 8, 0, 0.9, -4); slab(st, 5.2, 4.6, 3.4, 0, 3.45, -4, 1.5);
     bx(st, null, 0, 5.9, -4, 5.7, 0.3, 3.9); bx(st, null, 0, 1.35, -4, 5.7, 0.4, 3.9);
     zaferAniti();
     collide(0, -4, 10, 10);
     for (const [lx, lz] of [[-5.5, 1.5], [5.5, 1.5], [-5.5, -9.5], [5.5, -9.5], [-29, 29], [29, 29], [-29, -29], [29, -29]]) lamp(lx, lz, { h: 4.8 });
-    // kuzey: sivri kemerli, çini kuşaklı, geniş saçaklı büyük taş han ve kubbeli köşe kuleleri
     building({ x: 0, z: -48, w: 34, d: 14, h: 14, floors: 3, wallMat: M.stone('#e2d3b2'), trim: '#efe5d0', pointed: true, roof: 'hip', roofH: 3.6, eave: 1.1, brackets: true, cini: true, bay: 3.4, canopy: true, plinth: 1.2, doorSign: 'ANKARA TİCARET ŞİRKETİ' });
     kule(-17.4, -41.2, 17.5); kule(17.4, -41.2, 17.5);
     building({ x: -32, z: -47, w: 20, d: 13, h: 11, floors: 3, color: '#e6d2ac', roof: 'hip', eave: 0.9, brackets: true, bay: 3.2, shops: true, signs: TR });
@@ -2214,7 +2119,6 @@ const BUILD = {
     building({ x: -47, z: 34, w: 20, d: 12, h: 10, ry: PI / 2, floors: 3, color: '#e3cfb0', roof: 'hip', shops: true, signs: TR });
     building({ x: 48, z: -24, w: 30, d: 13, h: 12, ry: -PI / 2, floors: 3, wallMat: M.stone('#e4d6ba'), roof: 'flat', bay: 3, winW: 1.5, canopy: true });
     building({ x: 48, z: 26, w: 28, d: 13, h: 10, ry: -PI / 2, floors: 3, color: '#dbc6a4', roof: 'hip', shops: true, signs: TR });
-    // güney: eski şehrin alçak evleri, arkada kale tepesi
     for (let k = 0; k < 7; k++) {
       const hx = -54 + k * 17 + r() * 4;
       building({ x: hx, z: 52 + r() * 6, w: 10 + r() * 4, d: 9, h: 6.5, ry: PI, floors: 2, color: ['#d8c9ab', '#cdb995', '#c4b08c'][k % 3], stoneGround: true, flowers: true, roof: 'hip', eave: 0.7, cumba: k % 2 === 0, cumbaWood: true, shutters: '#7a5a3c', bay: 3, chimneys: 1 });
@@ -2226,12 +2130,11 @@ const BUILD = {
     for (let k = -2; k <= 2; k++) { sapling(k * 12, 30.2); sapling(k * 12 + 6, -30.2); }
     for (const zz of [-24, -12, 12, 24]) { sapling(-30.2, zz); sapling(30.2, zz); }
     poles(-36, 48, -52); poles(36, 48, -52);
-    for (const [fx, fz] of [[-7.5, -4], [7.5, -4]]) flowerBed(fx, fz, 2.2, 8); // anıtın iki yanında çiçek tarhı
+    for (const [fx, fz] of [[-7.5, -4], [7.5, -4]]) flowerBed(fx, fz, 2.2, 8);
     kiosk(-24, 20, 0.6); kiosk(24, -22, -0.4);
     for (const [bx0, bz0, br] of [[-14, 12, 0], [14, 12, 0], [-14, -20, PI], [14, -20, PI]]) bench(bx0, bz0, br);
     for (const [px, pz] of [[-3.5, -40], [3.5, -40], [-20, -40.5], [20, -40.5]]) saksi(px, pz, 1.1);
     G.zemin = (x) => (Math.abs(x) < 31.2 ? 0.17 : 0.02);
-    // inşaattan dönen işçiler, gün sonunda dağılan memurlar, güvercinler
     const an = V(6, 2.3, 9), isci = (palto, k) => ({ palto, pantolon: '#4d4336', sapka: 'kasket', sapkaRenk: '#5a4c3c', atki: palto, kambur: 0.2 + k * 0.05, boy: 0.97 + k * 0.02 });
     ['#7a664c', '#65574a', '#83704f', '#5c5146', '#74604a'].forEach((c, i) => yuruyen(isci(c, i % 3), [30, 5 + [0, 1.2, 2.1, 0.5, 1.5][i]], [-30, 11 + [0, 1.2, 2.1, 0.5, 1.5][i]], { hiz: 0.95, faz: 21 + [0, 0.7, 2.9, 3.8, 6.4][i], ara: 4, iz: i === 2 ? an : null, genlik: 0.36 }));
     yuruyen({ ...RAIF, elinde: C.canta(1) }, [-10.5, -34], [-9, 18], { hiz: 1.2, faz: 16 });
@@ -2244,13 +2147,12 @@ const BUILD = {
     G.bounds = [-40, 44, -39, 44];
     G.shadowSpan = 75;
   },
-  // Havran: Arnavut kaldırımlı dar sokak, taş zeminli cumbalı evler, bahçe duvarları, cami, çınar, çeşme.
   kasaba(p) {
-    if (p.zeytin) ortam({ // uzun yaz öğleden sonraları (s. 59)
+    if (p.zeytin) ortam({
       sky: ['#3f7dc0', '#e4e6d4', '#8a7a50'], sun: V(-0.4, 0.78, -0.45), sunCol: '#ffe9b8', cloud: 0.34, fog: ['#dcd9c0', 0.0021], sisI: 0.12,
       hemi: ['#bcd4f2', '#94804a', 1.15], gunes: ['#fff0cc', 4.3], envI: 0.6, exposure: 0.84, ruzgar: 0.8,
       parlama: 0.5, renk: { isik: [0.03, 0.016, -0.02], doy: 1.02, kon: 1.04, vin: 0.26 }
-    }); else { // Ramazan gecesi (s. 60): hilal, yıldızlar, camiye giden fener ışığı
+    }); else {
       G.night = true;
       ortam({
         kind: 'night', sky: ['#0c1f4a', '#3f98a0', '#0d1418'], anti: '#2a567a', sun: V(-0.07, 0.43, -0.9), yildiz: 1.1, ay: 1, cloud: 0, fog: ['#2a5266', 0.0034],
@@ -2263,7 +2165,7 @@ const BUILD = {
     ridge(-380, 1800, 190, '#a7a58a');
     if (p.zeytin) return zeytinlik();
     plane(M.cobble('#e6dac6'), 5.6, 112, 1.5, 0, 4, 0.02);
-    bx(M.stone('#bfb39c'), null, 0, 0.03, 4, 0.45, 0.03, 112, 0, false); // ortadaki su yolu
+    bx(M.stone('#bfb39c'), null, 0, 0.03, 4, 0.45, 0.03, 112, 0, false);
     plane(M.cobble('#e6dac6'), 34, 28, 1.5, 0, -52, 0.02);
     plane(M.dirt('#cbb38c'), 4, 110, 3, 0, 110, 0.015);
     const cols = ['#f3efe6', '#efe3cb', '#ece0c8', '#f6f2ea'], shut = ['#7d8a66', '#8a6a48', '#6d8290', '#9a7a58'];
@@ -2277,20 +2179,20 @@ const BUILD = {
           const gw = 3 + r() * 2.5, gz = zz - gw / 2;
           const gate = r() < 0.6;
           gardenWall(s * 3.1, gz, gw, -s * PI / 2, gate);
-          if (gate && r() < 0.6) asma(s * 3.1, gz, -s * PI / 2, 1.3); // kapı üstüne sarkan asma
+          if (gate && r() < 0.6) asma(s * 3.1, gz, -s * PI / 2, 1.3);
           tree(s * 7.2, gz, 0.75 + r() * 0.3, r() < 0.5 ? 'zeytin' : 'yaprak');
           zz -= gw;
         }
       }
     }
-    for (let zz = 50; zz > -30; zz -= 9 + r() * 6) { // kapı önlerinde küp, saksı, odun yığını
+    for (let zz = 50; zz > -30; zz -= 9 + r() * 6) {
       const s = r() < 0.5 ? -1 : 1, kk = r();
       if (kk < 0.4) kup(s * 2.45, zz); else if (kk < 0.75) saksi(s * 2.45, zz, 0.8); else odun(s * 2.3, zz, PI / 2);
     }
     mosque(-5.4, -72, 0, 0.85);
     tree(-10, -46, 1.9, 'cinar');
     bench(-10, -42.5, PI);
-    const st = M.stone('#d6cab2'); // çeşme
+    const st = M.stone('#d6cab2');
     slab(st, 3.2, 2.8, 1.0, 11, 1.4, -48); bx(st, null, 11, 2.95, -48, 3.6, 0.3, 1.3);
     put(ARCH, M.paint('#3a332b'), null, 11, 1.6, -47.48, 1.2, 1.2, 0.04, 0, 0, 0, false);
     bx(M.paint('#3a332b'), null, 11, 1.1, -47.49, 1.2, 1.0, 0.03, 0, false);
@@ -2301,28 +2203,25 @@ const BUILD = {
     for (const s of [-1, 1]) { slab(M.moloz('#d2c6ae'), 0.7, 0.9, 52, s * 2.6, 0.45, 86, 1.6); collide(s * 2.6, 86, 0.7, 52); }
     hill(-70, 330, 170, 60, '#9f9a7c'); hill(110, 360, 190, 75, '#a3a084');
     for (let k = 0; k < 60; k++) { const a = r() * PI * 2, R = 30 + r() * 90; const x = Math.cos(a) * R, z = Math.sin(a) * R; if (Math.abs(x) > 16) tree(x, z, 0.9 + r() * 0.5, 'zeytin'); }
-    for (const [lx, lz] of [[2.55, 40], [-2.55, 27], [2.55, 12], [-2.55, -4]]) lamp(lx, lz, { h: 3.3, i: 16 }); // sokak fenerleri
+    for (const [lx, lz] of [[2.55, 40], [-2.55, 27], [2.55, 12], [-2.55, -4]]) lamp(lx, lz, { h: 3.3, i: 16 });
     model('wooden_stool_01', -2.15, 36.4, { ry: 0.3 }); model('wicker_basket_01', -2.15, 36.4, { y: 0.44, s: 1.3, ry: 0.6 });
     for (const [px, pz, sc] of [[2.25, 30, 1.6], [2.3, 30.5, 1.2], [2.2, 29.4, 1.4], [-2.25, 22, 1.5]]) model('planter_pot_clay', px, pz, { s: sc });
     model('wooden_crate_01', 2.2, 18.5, { ry: PI / 2 }); model('wicker_basket_01', 2.2, 18.2, { y: 0.35, s: 1.2 });
-    // Fahriye ile annesi teravihe gidiyor; Raif karşı duvarın dibinden bakıyor
     const an = V(-0.6, 2.2, 35), ferace = { tip: 'kadin', palto: '#17141b', kolRenk: '#17141b', sapka: 'ortu', sapkaRenk: '#1a1720', corap: '#0e0c10' };
     const fahriye = yuruyen({ ...ferace, boy: 0.94 }, [-0.55, 35.5], [-0.3, -56], { hiz: 0.72, iz: an, genlik: 0.26 });
     yuruyen({ ...ferace, boy: 0.99 }, [0.25, 35.9], [0.5, -56], { hiz: 0.72, genlik: 0.26 });
     fener(fahriye, 1);
     const raif = duran({ palto: '#5a5142', pantolon: '#3a3329', atki: '#d8ccb4', boy: 0.95 }, 2.35, 33.4, Math.atan2(-2.6, -1.5));
     raif.g.traverse((m) => { m.castShadow = m.isMesh; });
-    for (let k = 0; k < 18; k++) { const a = (k / 18) * PI * 2; put(SPH, M.emit('#ffc878', 5), null, 2.68 + Math.cos(a) * 1.28, 16.9, -66.05 + Math.sin(a) * 1.28, 0.16, 0.2, 0.16, 0, 0, 0, false); } // minarede kandiller
+    for (let k = 0; k < 18; k++) { const a = (k / 18) * PI * 2; put(SPH, M.emit('#ffc878', 5), null, 2.68 + Math.cos(a) * 1.28, 16.9, -66.05 + Math.sin(a) * 1.28, 0.16, 0.2, 0.16, 0, 0, 0, false); }
     G.lamps.push(Object.assign(V(0, 3.4, -58.5), { i: 70, d: 34, c: '#ffbe74', pri: 99 }));
-    ekle(C.toz(r, 60, () => [(r() - 0.5) * 9, 0.4 + r() * 2.4, 12 + r() * 28], { kirp: true, boy: 0.035, renk: '#d8f06a', k: 2 })); // ateşböcekleri
+    ekle(C.toz(r, 60, () => [(r() - 0.5) * 9, 0.4 + r() * 2.4, 12 + r() * 28], { kirp: true, boy: 0.035, renk: '#d8f06a', k: 2 }));
     G.anchors = { cami: V(2.7, 12, -66), dag: V(-180, 120, -470), patika: V(0, 0.2, 58), an };
     G.start = [0, 44, 0, 0.08]; G.fov = 56;
     G.bounds = [-16, 16, -60, 62];
     G.shadowSpan = 80; G.shadowAt = [0, 0];
   },
-  // Tiergarten: çakıllı ağaçlı yol, çitler, dökme demir fenerler, sonunda Zafer Sütunu ve Reichstag.
   park() {
-    // Soğuk ve rutubetli bir Berlin sabahı (s. 67): sis, ıslak yol, düşen yapraklar, tek başına bir yürüyüş
     G.mevsim = 'guz';
     ortam({
       sky: ['#a3b2bc', '#ead9ba', '#6a6450'], anti: '#b3bab8', sun: V(-0.24, 0.24, -0.94), sunCol: '#ffd9a0', cloud: 0.3, fog: ['#bdbcb0', 0.0064], alcak: 0.018, sisI: 0.5,
@@ -2337,7 +2236,7 @@ const BUILD = {
     circle.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 18; });
     circle.position.set(0, 0.025, -152); circle.receiveShadow = true; G.group.add(circle);
     for (const s of [-1, 1]) for (let zz = 236; zz > -122; zz -= 6) {
-      const hz = zz > -40 && zz < 64; // yakındaki çit daha sık yapraklı
+      const hz = zz > -40 && zz < 64;
       bx(M.leaf('#a3b070'), null, s * 8.15, 0.4, zz, 0.7, 0.8, 6.05);
       for (let k = 0; k < (hz ? 96 : 12); k++) {
         const u = (r() - 0.5) * 2, ust = r() < 0.45, px = ust ? u * 0.42 : (r() < 0.5 ? -1 : 1) * 0.42, py = ust ? 0.86 + r() * 0.1 : 0.12 + r() * 0.75, q = hz ? 0.5 : 1.1;
@@ -2345,7 +2244,7 @@ const BUILD = {
       }
     }
     for (const s of [-1, 1]) for (let zz = 232; zz > -122; zz -= 10) tree(s * 11.5, zz + r() * 2, 1.25 + r() * 0.3);
-    for (let k = 0; k < 230; k++) { const x = (r() < 0.5 ? -1 : 1) * (17 + r() * 110), z = 250 - r() * 400, ts = 1 + r() * 0.6; if (Math.hypot(x, z + 152) > 36) tree(x, z, ts); } // sütun meydanı açık kalır
+    for (let k = 0; k < 230; k++) { const x = (r() < 0.5 ? -1 : 1) * (17 + r() * 110), z = 250 - r() * 400, ts = 1 + r() * 0.6; if (Math.hypot(x, z + 152) > 36) tree(x, z, ts); }
     for (let zz = 220; zz > -120; zz -= 20) { bench(-7.2, zz, PI / 2); bench(7.2, zz - 10, -PI / 2); lamp(-7.3, zz - 10); lamp(7.3, zz); }
     siegessaule(0, -152);
     for (let k = 0; k < 16; k++) { const a = (k / 16) * PI * 2; flowerBed(Math.cos(a) * 21, -152 + Math.sin(a) * 21, 1.4, 5); }
@@ -2355,7 +2254,7 @@ const BUILD = {
     yuruyen(RAIF, [0.9, 30], [0.3, -110], { hiz: 0.8, iz: an, genlik: 0.34 });
     ekle(C.yapraklar(r, [0, 26], 240 * az(), { kutu: [30, 10, 44] }));
     ekle(C.kuslar(r, 14, [6, 27, -50], { r: 22, hiz: 6, boy: 0.75, renk: '#4a4846' }));
-    const rs = M.stone('#cbbb9b'); // Reichstag
+    const rs = M.stone('#cbbb9b');
     slab(rs, 136, 26, 78, 0, 13, -262, 4);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) slab(rs, 16, 36, 16, sx * 60, 18, -262 + sz * 31, 4);
     for (let k = 0; k < 6; k++) cyl(rs, null, -12.5 + k * 5, 10, -221.5, 1.1, 16);
@@ -2368,17 +2267,16 @@ const BUILD = {
     G.bounds = [-7.6, 7.6, -124, 58];
     G.shadowSpan = 90; G.shadowAt = [0, -30];
   },
-  // Berlin: dört katlı Wilhelmine apartmanlar, rustik zemin, pilastrlar, ferforje balkonlar, vitrinler, ıhlamurlu bulvar.
   cadde(p) {
-    G.zemin = (x) => (Math.abs(x) > 6.9 ? 0.16 : 0.01); // kaldırım yoldan yüksek
-    if (G.night) { // Kurfürstendamm civarı (s. 69-71): ince yağmur, ıslak asfaltta şehrin ışıkları
+    G.zemin = (x) => (Math.abs(x) > 6.9 ? 0.16 : 0.01);
+    if (G.night) {
       G.mevsim = 'guz';
       ortam({
         kind: 'night', sky: ['#0b0d1a', '#4a3230', '#0c0a0a'], anti: '#33283a', sun: V(0.4, 0.5, -0.7), cloud: 0.5, fog: ['#33262a', 0.0125],
         hemi: ['#56608c', '#3a2416', 0.6], gunes: ['#8fa2cc', 0.3], envI: 0.45, exposure: 1.3, islak: 1, yagmur: 1, ayna: { y: 0.01, g: 1 }, hale: { r: 5.5, k: 0.34 },
         parlama: 0.95, renk: { golge: [0.004, 0.002, 0.02], isik: [0.03, 0.008, -0.02], doy: 1.14 }
       });
-    } else { // yılbaşı gecesi (s. 123-124): ağır ağır yağan kar, mavi saat
+    } else {
       G.mevsim = 'kis'; G.isikOran = 0.55;
       ortam({
         sky: ['#22365f', '#8c98bc', '#39404f'], anti: '#5e6f9a', sun: V(0.4, 0.55, -0.5), cloud: 0.8, fog: ['#6c7a9e', 0.0095], hemi: ['#8ca2d6', '#5a5058', 0.95], gunes: ['#9db4e6', 0.6],
@@ -2402,10 +2300,10 @@ const BUILD = {
     }
     for (const s of [-1, 1]) for (let zz = 186; zz > -196; zz -= 13) if (!(zz < -68 && zz > -94) && !(s > 0 && Math.abs(zz + 10) < 4)) tree(s * 10.1, zz, 0.95 + r() * 0.2);
     for (let zz = 190; zz > -200; zz -= 18) { lamp(-7.4, zz, { h: 5 }); lamp(7.4, zz - 9, { h: 5 }); }
-    for (const s of [-1, 1]) for (let zz = 186; zz > -196; zz -= 13) if (!(zz < -68 && zz > -94) && !(s > 0 && Math.abs(zz + 10) < 4)) put(TORUS, M.iron(), null, s * 10.1, 0.08, zz, 1.4, 1.4, 1.4, PI / 2, 0, 0, false); // ağaç dibi ızgarası
+    for (const s of [-1, 1]) for (let zz = 186; zz > -196; zz -= 13) if (!(zz < -68 && zz > -94) && !(s > 0 && Math.abs(zz + 10) < 4)) put(TORUS, M.iron(), null, s * 10.1, 0.08, zz, 1.4, 1.4, 1.4, PI / 2, 0, 0, false);
     for (let zz = 170; zz > -190; zz -= 37) { bisiklet(-12.35, zz, 0.1); hydrant(7.6, zz - 18); }
     const ci = M.iron('#2a2b2a'), wz = [];
-    for (let zz = 196; zz > -200; zz -= 32) { // tramvay katener direkleri ve germe telleri
+    for (let zz = 196; zz > -200; zz -= 32) {
       for (const sx of [-1, 1]) { cyl(ci, null, sx * 6.9, 3.6, zz, 0.075, 7.2, CYL6); cyl(ci, null, sx * 6.9, 7.3, zz, 0.16, 0.25, CYL6); put(SPH, ci, null, sx * 6.9, 7.5, zz, 0.18, 0.18, 0.18); }
       bx(ci, null, 0, 6.85, zz, 13.8, 0.025, 0.025, 0, false); wz.push(zz);
     }
@@ -2413,19 +2311,18 @@ const BUILD = {
 
     kiosk(9.6, 36, -PI / 2);
     for (const zz of [8, -22]) { model('wooden_crate_01', 8.3, zz, { ry: PI / 2 }); model('wooden_crate_01', 8.3, zz, { y: 0.35, ry: PI / 2 + 0.2 }); }
-    const lx = 9.8, lz = -10; // ilan sütunu
+    const lx = 9.8, lz = -10;
     cyl(M.paint('#2f3a33'), null, lx, 0.25, lz, 0.82, 0.5);
     put(CYL, M.affiche(), null, lx, 1.95, lz, 1.4, 2.9, 1.4);
     cyl(M.paint('#2f3a33'), null, lx, 3.5, lz, 0.85, 0.2);
     put(HEMI, M.paint('#2f3a33'), null, lx, 3.6, lz, 1.6, 0.7, 1.6);
     collide(lx, lz, 1.5, 1.5);
-    if (G.night) { // kabarenin girişi
+    if (G.night) {
       const F = frameAt(-13, 0, -14, PI / 2);
       atlantikLevha(F);
       bx(M.iron(), F, 0, 3.4, 1.4, 6, 0.1, 2.8);
       for (let k = -5; k <= 5; k++) put(SPH, M.emit('#ffe2b0', 3), F, k * 0.5, 3.3, 2.75, 0.12, 0.12, 0.12, 0, 0, 0, false);
       G.lamps.push(Object.assign(V(-11, 3, -14), { i: 40, d: 18, c: '#ffb96a' }));
-      // kapıda sırmalı elbiseli, kırmızı kasketli dev kapıcı; karşısında levhaya dalmış Raif; şemsiyeli geçenler
       const kapici = duran({ palto: '#232743', pantolon: '#1c2038', sapka: 'kasket', sapkaRenk: '#c02a20', yaka: '#d9ab4a', atki: '#d9ab4a', boy: 1.17 }, -11.1, -11.9, 1.2);
       for (const y of [1.0, 1.14, 1.28]) for (const s of [-1, 1]) { const d = new T.Mesh(SPH, M.gold()); d.scale.setScalar(0.035); d.position.set(s * 0.07, y, 0.142); kapici.beden.add(d); }
       duran({ ...RAIF, kambur: 0.05 }, -6.5, -9.4, Math.atan2(-4.6, -4.4));
@@ -2438,7 +2335,6 @@ const BUILD = {
       G.start = [-4.4, -3.2, 0.42, 0.13]; G.fov = 62;
     } else {
       siegessaule(0, -250);
-      // Raif, Maria'nın koluna girmiş, onu ağır ağır yürütüyor; yanlarından ışıklı bir tramvay geçiyor
       const an = V(-4.6, 2.35, 1);
       const ra = yuruyen({ ...RAIF }, [-4.35, 1.6], [-4.35, -84], { hiz: 0.62, iz: an, genlik: 0.3 }), ma = yuruyen(MARIA, [-4.83, 1.6], [-4.83, -84], { hiz: 0.62, genlik: 0.3 });
       G.canli.push(() => { ra.kol[1].rotation.set(0.12, 0, 0.3); ma.kol[0].rotation.set(-0.35, 0, 0.22); ma.beden.rotation.z = -0.05; });
@@ -2453,12 +2349,8 @@ const BUILD = {
     G.bounds = [-12.6, 12.6, -190, 190];
     G.shadowSpan = 60; G.shadowAt = [0, -10];
   },
-  // Sanat galerisi: balıksırtı parke, kartonpiyer, tavan ışıklığı, panolu duvarlar, yaldız çerçeveli tablolar.
   galeri(p) {
     if (p.yakin) return portreOdasi();
-    // 1900'lerin başında bir Berlin sergi salonu: koyu kırmızı ipek duvar kaplaması, yaldızlı tablo rayından
-    // kordonlarla asılı, oymalı yaldız çerçeveli tablolar. Salon loş; her eser kendi küçük lambasıyla
-    // hafifçe, Madonna portresi tavandan dar ve güçlü bir huzmeyle aydınlanır.
     indoorEnv({ exposure: 1.15, fog: ['#140e0a', 0.01], envSky: ['#7a6c5c', '#3e3024', '#120c08'], envI: 0.34, ayna: { y: 0, g: 0.95 }, parlama: 0.55, renk: { golge: [0.008, 0.002, 0.008], isik: [0.02, 0.008, -0.012], doy: 1.08 } });
     G.hemi = 0.95; G.sunI = 0.2; G.maxLamps = 16; G.pictureLights = true; G.picI = 4.2;
     const X0 = -8, X1 = 8, Z0 = -14, Z1 = 14, H = 6.6, RAIL = 4.95;
@@ -2467,20 +2359,19 @@ const BUILD = {
     const walls = { n: 16, s: 16, w: 28, e: 28 }, WF = {};
     for (const side of ['n', 's', 'w', 'e']) {
       const F = (WF[side] = wallFrame(side, X0, X1, Z0, Z1)), len = walls[side];
-      bx(lam, F, 0, 0.55, 0.03, len, 1.1, 0.06, 0, false); // panolu ahşap lambri
+      bx(lam, F, 0, 0.55, 0.03, len, 1.1, 0.06, 0, false);
       bx(wood, F, 0, 1.13, 0.07, len, 0.09, 0.14, 0, false);
       bx(wood, F, 0, 0.09, 0.06, len, 0.18, 0.1, 0, false);
       for (let u = -len / 2 + 0.6; u < len / 2 - 0.4; u += 1.2) {
         for (const y of [0.28, 0.92]) bx(wood, F, u, y, 0.07, 1.0, 0.04, 0.03, 0, false);
         for (const sx of [-0.5, 0.5]) bx(wood, F, u + sx, 0.6, 0.07, 0.04, 0.68, 0.03, 0, false);
       }
-      bx(gilt, F, 0, RAIL, 0.05, len, 0.07, 0.08, 0, false); // tablo rayı
-      bx(plaster, F, 0, (RAIL + H) / 2 + 0.03, 0.02, len, H - RAIL - 0.1, 0.03, 0, false); // ray üstü friz
-      bx(plaster, F, 0, H - 0.18, 0.18, len, 0.36, 0.36, 0, false); // kartonpiyer
+      bx(gilt, F, 0, RAIL, 0.05, len, 0.07, 0.08, 0, false);
+      bx(plaster, F, 0, (RAIL + H) / 2 + 0.03, 0.02, len, H - RAIL - 0.1, 0.03, 0, false);
+      bx(plaster, F, 0, H - 0.18, 0.18, len, 0.36, 0.36, 0, false);
       bx(plaster, F, 0, H - 0.44, 0.1, len, 0.14, 0.2, 0, false);
-      for (let u = -len / 2 + 0.15; u < len / 2; u += 0.26) bx(plaster, F, u, H - 0.56, 0.07, 0.1, 0.1, 0.12, 0, false); // diş sırası
+      for (let u = -len / 2 + 0.15; u < len / 2; u += 0.26) bx(plaster, F, u, H - 0.56, 0.07, 0.1, 0.1, 0.12, 0, false);
     }
-    // tavan: kasetli çerçeve içinde kararmış ışıklık
     bx(M.emit('#3a4046', 0.22), null, 0, H + 0.02, 0, 7, 0.05, 20, 0, false);
     for (let k = -10; k <= 10; k++) bx(M.iron('#2e2a26'), null, 0, H - 0.02, k, 7, 0.05, 0.05, 0, false);
     for (let k = -3; k <= 3; k++) bx(M.iron('#2e2a26'), null, k, H - 0.02, 0, 0.05, 0.05, 20, 0, false);
@@ -2490,15 +2381,14 @@ const BUILD = {
       for (let k = 0; k <= 3; k++) bx(plaster, null, s * (3.9 + k * 1.37), H - 0.13, 0, 0.14, 0.26, 28, 0, false);
       for (let zz = -14; zz <= 14; zz += 1.4) bx(plaster, null, s * 5.95, H - 0.13, zz, 4.1, 0.26, 0.14, 0, false);
     }
-    // Petersburg usulü iki sıra asım: alt sırada büyük ve aydınlatılmış, üst sırada küçük eserler
     const hang = (F, u, v, w, h, kind, lit = true) => {
       frame1900(F, u, v, w, h, kind, lit);
       const b = Math.max(0.16, w * 0.12), top = v + h / 2 + b;
-      for (const sx of [-1, 1]) { // raydan inen ipek kordonlar
+      for (const sx of [-1, 1]) {
         const x0 = u + sx * w * 0.12, x1 = u + sx * w * 0.32, len = Math.hypot(x1 - x0, RAIL - top);
         put(CYL6, M.gold(), F, (x0 + x1) / 2, (RAIL + top) / 2, 0.06, 0.012, len, 0.012, 0, 0, Math.atan2(x1 - x0, RAIL - top), false);
       }
-      bx(M.gold(), F, u, v - h / 2 - b - 0.16, 0.03, 0.34, 0.09, 0.015, 0, false); // künye levhası
+      bx(M.gold(), F, u, v - h / 2 - b - 0.16, 0.03, 0.34, 0.09, 0.015, 0, false);
     };
     [['manzara', 1.9, 1.35], ['figur', 1.25, 1.65], ['deniz', 1.9, 1.3], ['kis', 1.6, 1.2]].forEach(([k, w, h], i) => hang(WF.w, -9 + i * 6, 2.35, w, h, k));
     [['sehir', 1.7, 1.25], ['cicek', 1.2, 1.55], ['manzara2', 1.9, 1.3], ['natur', 1.2, 1.5]].forEach(([k, w, h], i) => hang(WF.e, -9 + i * 6, 2.35, w, h, k));
@@ -2506,15 +2396,13 @@ const BUILD = {
     ['kis', 'figur', 'manzara', 'deniz', 'sehir'].forEach((k, i) => hang(WF.e, -12 + i * 6, 4.05, 0.9, 0.66, k, false));
     hang(WF.s, -5, 2.35, 1.6, 1.2, 'manzara2'); hang(WF.s, 5, 2.35, 1.2, 1.55, 'figur');
     hang(WF.n, -5, 2.35, 1.5, 1.15, 'sehir'); hang(WF.n, 5, 2.35, 1.15, 1.45, 'cicek');
-    // Madonna portresi: büyük oymalı çerçeve, tepeden güçlü huzme, kordon bariyer
     hang(WF.n, 0, 2.55, 1.5, 2.0, 'portre');
     const spot = new T.SpotLight('#ffe2b8', 52, 10, 0.2, 0.55, 1.6);
     spot.position.set(0, H - 0.25, -11.2); spot.target.position.set(0, 2.5, -14); G.lights.push(spot, spot.target);
-    ekle(C.huzme([0, H - 0.4, -11.2], [0, 1.1, -14.1], 0.1, 1.15, { k: 0.07 })); // tozlu havada görünen huzme
+    ekle(C.huzme([0, H - 0.4, -11.2], [0, 1.1, -14.1], 0.1, 1.15, { k: 0.07 }));
     const r = G.r, an = V(-1.15, 1.35, -10.4);
     ekle(C.toz(r, 520 * az(), () => { const k = r(), g = 0.12 + k * 0.95; return [(r() - 0.5) * 2 * g, 6.1 - k * 4.9, -11.25 - k * 2.6 + (r() - 0.5) * g]; }, { boy: 0.009, k: 1.6 }));
     ekle(C.toz(r, 320 * az(), () => [(r() - 0.5) * 14, 0.4 + r() * 5, (r() - 0.5) * 24], { boy: 0.006, k: 0.35 }));
-    // portrenin önünde mıhlanıp kalan Raif, çevresinde gezinen ziyaretçiler (s. 55)
     const raif = duran({ ...RAIF, sapka: null, elinde: { kol: 1, parca: [] } }, 0.1, -10.5, PI);
     duran({ palto: '#2d3036', sapka: 'fotr' }, -5.75, -2.7, -PI / 2 + 0.1); duran({ tip: 'kadin', palto: '#6a2f3a', sapka: 'klos', sapkaRenk: '#40202a' }, -5.7, -3.5, -PI / 2 - 0.12);
     duran({ tip: 'kadin', palto: '#3f5560', sapka: 'klos', sapkaRenk: '#25363e' }, 5.9, -3.2, PI / 2);
@@ -2524,10 +2412,9 @@ const BUILD = {
     for (const s of [-1, 1]) { cyl(M.gold(), null, s * 1.3, 0.5, -12.4, 0.05, 1.0, CYL6); put(SPH, M.gold(), null, s * 1.3, 1.04, -12.4, 0.12, 0.12, 0.12); bx(M.gold(), null, s * 1.3, 0.03, -12.4, 0.36, 0.05, 0.36); }
     put(CYL, M.velvet('#7a2228'), null, 0, 0.9, -12.4, 0.05, 2.6, 0.05, 0, 0, PI / 2);
     collide(0, -12.4, 2.8, 0.4);
-    // giriş: panolu çift kanatlı kapı
     doorAt(WF.s, 0, 2.0, 3.0, { door: '#6a4528', trim: '#a99d84', step: false });
     put(ARCH, plaster, WF.s, 0, 3.3, 0.02, 2.5, 1.4, 0.1);
-    for (const s of [-1, 1]) { // kapı yanında mum biçimli pirinç aplikler
+    for (const s of [-1, 1]) {
       const u = s * 1.75;
       bx(M.gold(), WF.s, u, 2.45, 0.05, 0.14, 0.26, 0.04, 0, false);
       put(CYL6, M.gold(), WF.s, u, 2.5, 0.16, 0.025, 0.22, 0.025, PI / 2, 0, 0, false);
@@ -2537,7 +2424,6 @@ const BUILD = {
       G.lamps.push(Object.assign(V(u, 2.85, 0.5).applyMatrix4(WF.s), { i: 1.6, d: 4, c: '#ffc685' }));
     }
     for (const s of [-1, 1]) put(SPH, M.gold(), WF.s, s * 0.16, 1.25, 0.14, 0.07, 0.07, 0.07);
-    // ortada kadife kaplı sergi sedirleri
     for (const zz of [-3, 5]) {
       const F = frameAt(0, 0, zz);
       place(wbox(M.velvet('#5e1d20'), 1.1, 0.34, 3.2, 1), F, 0, 0.55, 0);
@@ -2546,7 +2432,6 @@ const BUILD = {
       for (const sz of [-1.62, 1.62]) bx(M.velvet('#5e1d20'), F, 0, 0.62, sz, 1.1, 0.2, 0.08);
       collide(0, zz, 1.3, 3.4);
     }
-    // köşelerde mermer kaideler üzerinde büstler
     const marble = M.marble('#cfc6b6');
     for (const bx0 of [-6.4, 6.4]) {
       const bz = -11.6;
@@ -2556,13 +2441,12 @@ const BUILD = {
       model('marble_bust_01', bx0, bz, { y: 1.18, s: 1.2, ry: bx0 < 0 ? 0.6 : -0.6 });
       collide(bx0, bz, 0.8, 0.8);
     }
-    kursu(-6.2, 12.6, PI);                                               // ziyaretçi defteri kürsüsü
-    model('GreenChair_01', 6.9, 12.6, { ry: -PI * 0.8 });                // bekçi sandalyesi
+    kursu(-6.2, 12.6, PI);
+    model('GreenChair_01', 6.9, 12.6, { ry: -PI * 0.8 });
     G.anchors = { portre: V(1.7, 3.1, -13.7), tablolar: V(-7.7, 3.35, -3), 'portre-on': V(1.9, 0.2, -8.2), an };
     G.start = [0, 0.6, 0, 0.07]; G.fov = 50;
     G.shadowSpan = 18; G.shadowAt = [0, 0];
   },
-  // Atlantik: lambrili, aynalı, bölmeli camlı, mermer masalı, pirinç avizeli loş Berlin lokali.
   kabare() {
     indoorEnv({ exposure: 1.2, fog: ['#2a1a10', 0.02], envSky: ['#7a5636', '#40281a', '#180e08'], envI: 0.42, ayna: { y: 0.9, g: 0.9 }, parlama: 0.9, renk: { golge: [0.012, 0.002, 0.012], isik: [0.02, 0.008, -0.016], doy: 1.12 } });
     G.hemi = 0.22; G.sunI = 0.3; G.maxLamps = 12;
@@ -2570,19 +2454,18 @@ const BUILD = {
     room(X0, X1, Z0, Z1, H, { floor: M.wood('#8a6444'), floorS: 3, wall: M.wallpaper('#ffffff'), ceil: M.alci('#6a5038') });
     G.bounds = [X0 + 0.5, X1 - 0.5, -3.6, Z1 - 0.5];
     const lam = M.wood('#7a4e2e'), dark = M.wood('#4a2e1a'), vel = M.velvet('#ffffff'), brass = M.gold();
-    for (const side of ['s', 'w', 'e']) { // ahşap lambri
+    for (const side of ['s', 'w', 'e']) {
       const F = wallFrame(side, X0, X1, Z0, Z1), len = side === 's' ? 22 : 20;
       bx(lam, F, 0, 1.15, 0.03, len, 2.3, 0.06, 0, false);
       bx(dark, F, 0, 2.33, 0.08, len, 0.12, 0.16, 0, false);
       bx(dark, F, 0, 0.09, 0.07, len, 0.18, 0.14, 0, false);
       for (let u = -len / 2 + 0.75; u < len / 2 - 0.5; u += 1.25) for (const [y, ph] of [[0.65, 0.75], [1.65, 0.95]]) {
-        if (side === 's' && Math.abs(u) < 1.9) continue; // kapı boşluğu
+        if (side === 's' && Math.abs(u) < 1.9) continue;
         bx(dark, F, u, y + ph / 2, 0.075, 1.0, 0.05, 0.04, 0, false); bx(dark, F, u, y - ph / 2, 0.075, 1.0, 0.05, 0.04, 0, false);
         bx(dark, F, u - 0.48, y, 0.075, 0.05, ph, 0.04, 0, false); bx(dark, F, u + 0.48, y, 0.075, 0.05, ph, 0.04, 0, false);
       }
       bx(dark, F, 0, H - 0.2, 0.12, len, 0.4, 0.24, 0, false);
     }
-    // sokağa bakan bölmeli pencereler, üstte renkli camlar
     const Wf = wallFrame('w', X0, X1, Z0, Z1);
     const pane = mat('gecepen', () => std({ map: tx('gecepen'), emissive: '#ffffff', emissiveMap: tx('gecepen'), emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.2 }));
     const stain = ['#8a2a1e', '#c9a04a', '#2f5a6a', '#4a6a3a'];
@@ -2596,7 +2479,6 @@ const BUILD = {
       for (let i = 0; i < 4; i++) put(BOX, M.emit(stain[(i + u + 8) % 4], 0.6), Wf, u - w / 2 + (i + 0.5) * (w / 4), y0 + h - h / 12, 0.045, w / 4 - 0.04, h / 6 - 0.04, 0.01, 0, 0, 0, false);
       for (const s of [-1, 1]) for (let k = 0; k < 4; k++) cyl(vel, Wf, u + s * (w / 2 + 0.3 + k * 0.12), y0 + h / 2 + 0.2, 0.25, 0.09, h + 0.6);
     }
-    // sahne
     slab(M.parquet('#6e4a30'), 17, 0.9, 6.2, 0, 0.45, -7);
     bx(brass, null, 0, 0.88, -3.9, 17, 0.06, 0.08, 0, false);
     for (let k = -8; k <= 8; k++) put(SPH, M.emit('#ffe0a8', 3), null, k, 0.95, -4.05, 0.12, 0.12, 0.12, 0, 0, 0, false);
@@ -2605,11 +2487,10 @@ const BUILD = {
     for (const s of [-1, 1]) for (let k = 0; k < 12; k++) cyl(vel, null, s * (5.4 + k * 0.25), 2.9, -4.6 - (k % 2) * 0.12, 0.17, 4.0);
     for (let k = 0; k < 34; k++) cyl(vel, null, -8.3 + k * 0.5, H - 1.5, -4.75, 0.2, 1.0);
     bx(vel, null, 0, 2.9, -9.85, 16, 4.6, 0.1);
-    const pf = frameAt(-4.5, 0.9, -7.2, 0.5), lac = M.paint('#111014'); // kuyruklu piyano
+    const pf = frameAt(-4.5, 0.9, -7.2, 0.5), lac = M.paint('#111014');
     bx(lac, pf, 0, 0.75, 0, 1.5, 0.35, 2.0); put(CYL, lac, pf, 0.25, 0.75, -0.7, 1.4, 0.35, 1.0);
     for (const [px, pz] of [[-0.6, 0.8], [0.6, 0.8], [0, -0.9]]) bx(lac, pf, px, 0.3, pz, 0.1, 0.6, 0.1);
     bx(M.paint('#f0ead8'), pf, 0, 0.62, 1.02, 1.3, 0.06, 0.14);
-    // Salon kararır, projektör yerde yumurta biçimli bir daire çizer: keman çalan Maria (s. 73)
     const maria = C.kemanci(), an = V(1.5, 2.9, -5.9), W = G, r = G.r;
     maria.g.position.set(0.7, 0.9, -5.9); ekle(maria.g);
     const spot = new T.SpotLight('#ffe6bc', 0, 24, 0.115, 0.35, 1.2);
@@ -2625,7 +2506,6 @@ const BUILD = {
     });
     ekle(C.duman(r, [[-3.6, -1.4], [3.8, -1.5], [-7.2, 2.4], [0.1, 2.3], [7.4, -1.6]].map(([x, z]) => ({ x, y: 1.1, z, n: 9, omur: 9, hiz: [0.03, 0.26, -0.02], r0: 0.08, r1: 0.9, a: 0.09 })), { renk: '#d8c0a0', alt: '#a08468', k: 0.45 }));
     ekle(C.toz(r, 420 * az(), () => { const k = r(), g = 0.1 + k * 1.2; return [-1.6 + k * 2.3 + (r() - 0.5) * g, 5.2 - k * 3.6 + (r() - 0.5) * g, 5.2 - k * 12]; }, { boy: 0.008, k: 1.3 }));
-    // mermer tablalı masalar ve Viyana sandalyeleri
     const iron = M.iron(), marble = M.marble('#ffffff');
     for (const zz of [-1.6, 2.4, 6.4]) for (const xx of [-7.5, -3.7, 0, 3.7, 7.5]) {
       if (xx === 0 && zz === 6.4) continue;
@@ -2641,7 +2521,7 @@ const BUILD = {
         put(CYL, bw, CF, 0, 0.46, 0, 0.44, 0.05, 0.44);
         for (const [qx, qz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) bx(bw, CF, qx, 0.23, qz, 0.035, 0.46, 0.035);
         bx(bw, CF, 0, 0.75, 0.21, 0.4, 0.5, 0.04);
-        const bak = -a - PI / 2 + PI; // sandalyede oturanın baktığı yön; sahneye sırtını dönen oturtulmaz
+        const bak = -a - PI / 2 + PI;
         if (Math.cos(bak) < 0.35 && Math.hypot(sx, sz - 4.4) > 1.7 && r() < 0.62) {
           const kadin = r() < 0.4, tip = kadin ? { tip: 'kadin', palto: ['#5a2430', '#2f4250', '#6a5a3a'][(r() * 3) | 0], sac: 'kut' } : { palto: ['#1e1c1e', '#26242a', '#2e2620'][(r() * 3) | 0], sac: 'kisa' };
           const f = kisi({ ...tip, oturan: true }, sx, sz, bak), faz = r() * 9;
@@ -2652,7 +2532,6 @@ const BUILD = {
       collide(x, z, 1.1, 1.1);
     }
     vestiyer(-9.8, 8.6); vestiyer(-8.6, 9.2);
-    // bar, arkasında ayna ve şişe rafları
     const bf = frameAt(9.8, 0, 3.2, -PI / 2);
     place(wbox(dark, 8, 1.1, 1.0, 1.5), bf, 0, 0.55, 0.3);
     bx(marble, bf, 0, 1.12, 0.3, 8.2, 0.06, 1.15);
@@ -2666,7 +2545,6 @@ const BUILD = {
     collide(9.8, 3.2, 1.6, 8);
     for (const zz of [0.6, 5.4]) model('wine_bottles_01', 9.45, zz, { y: 1.15, ry: PI / 2 });
     model('Lantern_01', 9.4, 3.1, { y: 1.15, s: 1.4 });
-    // pirinç avizeler
     for (const [x, z] of [[-4, 1.5], [4, 1.5], [-4, 6.5], [4, 6.5]]) {
       cyl(brass, null, x, H - 0.35, z, 0.02, 0.7, CYL6);
       cyl(brass, null, x, H - 0.75, z, 0.12, 0.18);
@@ -2679,18 +2557,16 @@ const BUILD = {
       G.lamps.push(Object.assign(V(x, H - 0.9, z), { i: 9, d: 14, c: '#ffc78a' }));
     }
     for (const s of [-1, 1]) for (const zz of [-0.5, 4.5]) { G.lamps.push(Object.assign(V(s * 10.5, 2.6, zz), { i: 3, d: 6, c: '#ffb070' })); put(HEMI, M.emit('#ffc27a', 2), null, s * 10.85, 2.6, zz, 0.4, 0.3, 0.2, 0, 0, s * PI / 2, false); }
-    // giriş: çift kanatlı kapı ve iki yanında yaldız çerçeveli tablolar
     const Sf = wallFrame('s', X0, X1, Z0, Z1);
     doorAt(Sf, 0, 2.0, 2.7, { door: '#6a4528', trim: '#8a6440', step: false, z: 0.07 });
-    frame1900(Sf, -6.5, 3.7, 1.5, 1.9, 'figur', false); frame1900(Sf, 6.5, 3.7, 1.5, 1.9, 'sehir', false); // kapının iki yanında tablolar
+    frame1900(Sf, -6.5, 3.7, 1.5, 1.9, 'figur', false); frame1900(Sf, 6.5, 3.7, 1.5, 1.9, 'sehir', false);
     G.anchors = { sahne: V(-4.6, 2.5, -7.2), masalar: V(-3.7, 1.35, -1.6), kapi: V(0, 0.2, 9.1), an };
     G.start = [0.3, 4.4, 0.02, 0.02]; G.fov = 50;
     G.shadowSpan = 16; G.shadowAt = [0, 0];
   },
-  // Ankara Garı (1937): anıtsal taş cephe ya da çelik-cam saçaklı peron.
   gar(p) {
     if (p.peron) return peron();
-    ortam({ // serin, berrak bir gün: alçak güneş cepheyi yandan aydınlatır
+    ortam({
       sky: ['#4f86c2', '#f0dcb4', '#6a5a40'], anti: '#c6d2d8', sun: V(-0.66, 0.42, 0.5), sunCol: '#ffd694', cloud: 0.5, fog: ['#d6c8ac', 0.0022], sisI: 0.2,
       hemi: ['#b0c8ea', '#80694a', 1.0], gunes: ['#ffdca4', 3.9], envI: 0.6, exposure: 0.74, uzunGolge: true, parlama: 0.45, renk: { isik: [0.024, 0.012, -0.016], doy: 1.1, vin: 0.28 }
     });
@@ -2718,7 +2594,7 @@ const BUILD = {
     }
     for (let xx = -66; xx <= 66; xx += 12) if (Math.abs(xx) > 14) tree(xx, 30, 0.9 + r() * 0.3);
     for (const xx of [-24, -12, 12, 24]) lamp(xx, 22, { h: 5 });
-    plane(M.cobble('#d4cab8'), 16, 200, 2, 0, 149, 0.016); // istasyon caddesi
+    plane(M.cobble('#d4cab8'), 16, 200, 2, 0, 149, 0.016);
     for (const s of [-1, 1]) {
       building({ x: s * 30, z: 66, w: 36, d: 14, h: 13, ry: PI, floors: 3, wallMat: M.stone('#d8c8a6'), trim: '#e6dcc4', roof: 'flat', bay: 2.8, winW: 1.5, canopy: true, plinth: 1, shops: true, signs: TR });
       building({ x: s * 60, z: 62, w: 22, d: 13, h: 10, ry: PI, floors: 3, color: '#cdb994', roof: 'hip', eave: 0.9, brackets: true, bay: 3.1, chimneys: 2 });
@@ -2735,7 +2611,6 @@ const BUILD = {
     model('vintage_suitcase', 3.4, -5.6, { ry: 0.35 });
     model('wooden_crate_01', 5.4, -6.2, { ry: 0.1 }); model('wooden_crate_01', 5.4, -6.2, { y: 0.35, ry: -0.2 });
     model('Lantern_01', 5.3, -6.1, { y: 0.7, s: 1.4 });
-    // küçük kız ağaçlara dokuna dokuna önden gidiyor; arkasında Frau Döppke ile Raif (s. 169)
     const an = V(-5, 1.9, 14);
     for (const zz of [17, 11.4, 5.8, 0.2]) tree(-7.2, zz, 0.62);
     const kiz = yuruyen({ tip: 'kadin', palto: '#a8323a', sapka: 'bere', sapkaRenk: '#f0e2c4', corap: '#efe6d4', boy: 0.66 }, [-6.2, 17.5], [-2.2, -8.4], { hiz: 0.95, ara: 9, iz: an });
@@ -2753,7 +2628,6 @@ const BUILD = {
   }
 };
 
-// Mavi ampullerle yazılmış, yanıp sönen "Atlantik" levhası ve altında deniz dalgası biçiminde dizilmiş ampuller (s. 71).
 const AMPUL = { A: '01110 10001 10001 11111 10001 10001 10001', T: '11111 00100 00100 00100 00100 00100 00100', L: '10000 10000 10000 10000 10000 10000 11111', N: '10001 11001 10101 10011 10001 10001 10001', I: '01110 00100 00100 00100 00100 00100 01110', K: '10001 10010 10100 11000 10100 10010 10001' };
 function atlantikLevha(F) {
   const ad = 'ATLANTIK', d = 0.128, w = ad.length * 6 * d, z = 2.9, mavi = (k) => mat('ampul' + k, () => std({ color: '#9ab8ff', emissive: '#3b6cff', emissiveIntensity: 7 }));
@@ -2769,7 +2643,6 @@ function atlantikLevha(F) {
     for (const L of isik) L.intensity = 8 + 46 * acik;
   });
 }
-// 1920'ler Berlin tramvayı: fildişi gövde, ışıklı pencereler, tavanda akım kolu. Burnu +z yönünde.
 function tramvay() {
   const g = M.paint('#dccf9f'), alt = M.paint('#6d3a22'), dk = M.iron('#2a2826'), L = 9.6;
   bx(alt, null, 0, 0.95, 0, 2.2, 0.85, L); bx(g, null, 0, 1.45, 0, 2.24, 0.2, L + 0.04); bx(g, null, 0, 2.75, 0, 2.2, 0.35, L);
@@ -2791,7 +2664,6 @@ function tramvay() {
 }
 
 function ulusCadde() {
-  // Raif'in uykusuz gecesi (s. 34-35): karanlık, soğuk ve rüzgârlı; ha yağdı ha yağacak bir kar.
   G.night = true;
   ortam({
     kind: 'night', sky: ['#101a36', '#46547a', '#14110f'], anti: '#33406a', sun: V(-0.5, 0.45, -0.6), cloud: 0.66, fog: ['#303c5c', 0.0068],
@@ -2818,7 +2690,7 @@ function ulusCadde() {
   for (const s of [-1, 1]) for (let zz = 80; zz > -150; zz -= 10) if (!(zz < -38 && zz > -58)) sapling(s * 7.6, zz + (s > 0 ? 0 : 5));
   for (let zz = 75; zz > -150; zz -= 22) { lamp(-6.4, zz, { h: 4.6 }); lamp(6.4, zz - 11, { h: 4.6 }); }
   poles(-9.3, 88, -150, 28); poles(9.3, 74, -150, 28);
-  plane(M.cobble('#d8cfbf'), 60, 30, 2.2, 0, 108, 0.012); // caddenin açıldığı meydan
+  plane(M.cobble('#d8cfbf'), 60, 30, 2.2, 0, 108, 0.012);
   building({ x: 0, z: 132, w: 44, d: 14, h: 14, ry: PI, floors: 3, wallMat: M.stone('#d9c9a8'), trim: '#e6dcc4', pointed: true, roof: 'hip', roofH: 3.4, eave: 1.1, brackets: true, cini: true, bay: 3.4, canopy: true, plinth: 1.2, doorSign: 'ANKARA HANI' });
   for (const s of [-1, 1]) building({ x: s * 36, z: 124, w: 24, d: 13, h: 11, ry: PI, floors: 3, color: '#cbb895', roof: 'hip', eave: 0.9, brackets: true, bay: 3.2, shops: true, signs: TR, chimneys: 2 });
   hill(-120, 320, 180, 70, '#a39470');
@@ -2840,7 +2712,7 @@ function ulusCadde() {
 function zeytinlik() {
   const r = G.r;
   plane(M.dirt('#cfb894'), 3.2, 190, 2.5, 0, 15, 0.02);
-  for (const zw of [44, 28, -4, -20, -36, -52]) for (const s of [-1, 1]) { // kuru taş seki duvarları
+  for (const zw of [44, 28, -4, -20, -36, -52]) for (const s of [-1, 1]) {
     slab(M.moloz('#d2c6ae'), 38, 0.85, 0.9, s * 21.6, 0.42, zw, 1.6);
     collide(s * 21.6, zw, 38, 0.9);
   }
@@ -2851,21 +2723,19 @@ function zeytinlik() {
     tree(xx, zz - 4, 1 + r() * 0.35, 'zeytin');
   }
   tree(4.6, -10, 1.35, 'zeytin');
-  tree(4.7, 3.4, 1.12, 'zeytin'); // Raif'in gölgesine uzandığı ağaç
+  tree(4.7, 3.4, 1.12, 'zeytin');
   building({ x: -16, z: -28, w: 5, d: 4, h: 3, floors: 1, wallMat: M.moloz('#d8ccb4'), roof: 'gable', roofH: 1.4, eave: 0.3, door: true, plinth: 0, chimneys: 0, bay: 5, winW: 0.6, shutters: '#8a6a48' });
   for (let k = 0; k < 160; k++) { const a = r() * PI * 2, R = 45 + r() * 120; tree(Math.cos(a) * R, Math.sin(a) * R - 20, 0.9 + r() * 0.4, 'zeytin'); }
   hill(-60, 300, 170, 55, '#9f9a7c'); hill(120, 330, 180, 70, '#a3a084');
-  // hasat: sepetler, kasalar ve bir tabure zeytin ağacının dibinde
   for (const [px, pz, ry] of [[2.6, 6.2, 0.3], [3.4, 7.0, 1.1], [2.3, 7.6, 2.0]]) model('wicker_basket_01', px, pz, { ry, s: 1.5 });
   model('wooden_crate_01', 3.4, 5.0, { ry: 0.4 }); model('wooden_crate_01', 3.4, 5.0, { y: 0.35, ry: 0.55 });
   model('wooden_stool_01', 3.0, 8.6, { ry: 0.8 });
   otlar(-30, 30, -34, 13, 6500, ['#f4e0a8', '#e2cd92', '#cfc793', '#eedcae'], 0.42, (x, z) => Math.abs(x) > 1.8 && Math.hypot(x - 5.9, z - 5.2) > 1.3);
-  // ağacın gölgesinde sırtüstü uzanmış, hayal kuran genç Raif
   const f = kisi({ gomlek: true, palto: '#efe6d2', pantolon: '#5e4b36', atki: '#efe6d2', boy: 0.95, golge: false }, 6.7, 5.7, 0, 0.15);
   f.g.rotation.set(-PI / 2, 1.05, 0, 'YXZ');
   for (const k of f.kol) k.rotation.set(-1.8, 0, 0);
-  f.bac[0].rotation.set(-0.95, 0, 0.1); f.diz[0].rotation.x = 1.55; f.ayak[0].rotation.x = -0.35; f.bac[1].rotation.set(-0.08, 0, -0.05); // bir dizini kırmış
-  for (const s of [-1, 1]) { // iki eliyle yüzünün üstünde tuttuğu açık kitap
+  f.bac[0].rotation.set(-0.95, 0, 0.1); f.diz[0].rotation.x = 1.55; f.ayak[0].rotation.x = -0.35; f.bac[1].rotation.set(-0.08, 0, -0.05);
+  for (const s of [-1, 1]) {
     const kapak = new T.Mesh(BOX, M.paint('#8c2f26')), sayfa = new T.Mesh(BOX, M.paint('#f3ead2'));
     kapak.scale.set(0.2, 0.28, 0.012); sayfa.scale.set(0.18, 0.26, 0.02);
     kapak.position.set(s * 0.1, 1.54, 0.61); sayfa.position.set(s * 0.1, 1.54, 0.595); kapak.rotation.y = sayfa.rotation.y = s * 0.28; f.beden.add(kapak, sayfa);
@@ -2873,17 +2743,14 @@ function zeytinlik() {
   f.g.traverse((m) => { m.castShadow = m.isMesh; });
   G.canli.push((t) => { f.beden.scale.z = 1 + Math.sin(t * 1.3) * 0.02; });
   ekle(C.toz(r, 420 * az(), () => [(r() - 0.5) * 18, 0.2 + r() * 3.4, -4 + r() * 16], { boy: 0.011, renk: '#fff2c8', k: 1.1 }));
-  ekle(C.kuslar(r, 5, [1.6, 1.0, 7.4], { r: 2.4, boy: 0.1, hiz: 0.8, renk: '#fff6de' })); // kelebekler
+  ekle(C.kuslar(r, 5, [1.6, 1.0, 7.4], { r: 2.4, boy: 0.1, hiz: 0.8, renk: '#fff6de' }));
   G.anchors = { zeytin: V(4.6, 2.4, -10), patika: V(0, 0.2, 26), an: V(5.6, 1.15, 5.1) };
   G.start = [0.6, 13, -0.22, -0.02]; G.fov = 58;
   G.bounds = [-40, 40, -70, 30];
   G.shadowSpan = 60; G.shadowAt = [0, -10];
 }
 
-// Galerinin arka odası: tek portreye ayrılmış, ipek duvar kaplamalı küçük salon.
 function portreOdasi() {
-  // Salonun yanındaki küçük oda: aynı kırmızı ipek duvar, yaldız ray ve oymalı çerçeveler. Oda loş;
-  // yan duvarlardaki iki eser hafifçe, Madonna portresi tavandan güçlü bir huzmeyle aydınlanır.
   indoorEnv({ exposure: 1.15, fog: ['#140e0a', 0.014], envSky: ['#7a6c5c', '#3e3024', '#120c08'], envI: 0.32, ayna: { y: 0, g: 0.95 }, parlama: 0.55, renk: { golge: [0.008, 0.002, 0.008], isik: [0.02, 0.008, -0.012], doy: 1.08 } });
   G.hemi = 0.8; G.sunI = 0.16; G.pictureLights = true; G.maxLamps = 6; G.picI = 4.2;
   const X0 = -4.5, X1 = 4.5, Z0 = -5, Z1 = 5, H = 5, RAIL = 4.0;
@@ -2904,7 +2771,7 @@ function portreOdasi() {
     bx(plaster, F, 0, H - 0.36, 0.09, len, 0.12, 0.18, 0, false);
     for (let u = -len / 2 + 0.12; u < len / 2; u += 0.22) bx(plaster, F, u, H - 0.48, 0.05, 0.09, 0.1, 0.08, 0, false);
   }
-  put(CYL, plaster, null, 0, H - 0.02, 0, 1.6, 0.05, 1.6); // tavan göbeği
+  put(CYL, plaster, null, 0, H - 0.02, 0, 1.6, 0.05, 1.6);
   const hang = (F, u, v, w, h, kind) => {
     frame1900(F, u, v, w, h, kind, true);
     const top = v + h / 2 + Math.max(0.16, w * 0.12);
@@ -2916,25 +2783,25 @@ function portreOdasi() {
   hang(WF.n, 0, 2.3, 1.4, 1.85, 'portre');
   hang(WF.w, 0, 2.3, 1.5, 1.1, 'kis');
   hang(WF.e, 0, 2.3, 1.1, 1.4, 'figur');
-  hang(WF.s, -2.85, 2.3, 0.9, 0.7, 'deniz'); hang(WF.s, 2.85, 2.3, 0.7, 0.9, 'cicek'); // kapının iki yanı boş kalmasın
-  const spot = new T.SpotLight('#ffe2b8', 120, 8, 0.26, 0.55, 1.6); // portreye tepeden huzme
+  hang(WF.s, -2.85, 2.3, 0.9, 0.7, 'deniz'); hang(WF.s, 2.85, 2.3, 0.7, 0.9, 'cicek');
+  const spot = new T.SpotLight('#ffe2b8', 120, 8, 0.26, 0.55, 1.6);
   spot.position.set(0, H - 0.2, -2.6); spot.target.position.set(0, 2.3, -5); G.lights.push(spot, spot.target);
   cyl(M.gold(), null, 0, H - 0.12, -2.6, 0.14, 0.24);
   for (const s of [-1, 1]) { cyl(M.gold(), null, s * 1.1, 0.5, -3.9, 0.05, 1.0, CYL6); put(SPH, M.gold(), null, s * 1.1, 1.04, -3.9, 0.12, 0.12, 0.12); bx(M.gold(), null, s * 1.1, 0.03, -3.9, 0.36, 0.05, 0.36); }
   put(CYL, M.velvet('#7a2228'), null, 0, 0.92, -3.9, 0.05, 2.2, 0.05, 0, 0, PI / 2);
   collide(0, -3.9, 2.4, 0.4);
-  const F = frameAt(0, 0, 0.4, PI / 2); // kadife sergi sediri
+  const F = frameAt(0, 0, 0.4, PI / 2);
   place(wbox(M.velvet('#5e1d20'), 0.9, 0.3, 2.4, 1), F, 0, 0.53, 0);
   bx(wood, F, 0, 0.36, 0, 0.96, 0.06, 2.46);
   for (const sx of [-0.36, 0.36]) for (const sz of [-1.05, 1.05]) cyl(wood, F, sx, 0.17, sz, 0.05, 0.34);
   collide(0, 0.4, 2.6, 0.9);
-  doorAt(WF.s, 0, 1.8, 2.9, { door: '#4a3020', trim: '#a99d84', step: false }); // salona açılan kapı
+  doorAt(WF.s, 0, 1.8, 2.9, { door: '#4a3020', trim: '#a99d84', step: false });
   for (const s of [-1, 1]) put(SPH, M.gold(), WF.s, s * 0.14, 1.2, 0.14, 0.07, 0.07, 0.07);
   model('GreenChair_01', -3.6, 3.9, { ry: PI * 0.75 });
   ekle(C.huzme([0, H - 0.3, -2.6], [0, 1.0, -5.1], 0.08, 1.05, { k: 0.05 }));
   const r = G.r, W = G;
   ekle(C.toz(r, 460 * az(), () => { const k = r(), g = 0.1 + k * 0.85; return [(r() - 0.5) * 2 * g, 4.6 - k * 3.5, -2.65 - k * 2.2 + (r() - 0.5) * g]; }, { boy: 0.007, k: 1.5 }));
-  G.canli.push((t) => { // oda karanlıkken portre ağır ağır aydınlanır
+  G.canli.push((t) => {
     const k = yumusa((t - 0.4) / 4.6);
     spot.intensity = 3 + 33 * k;
     for (const pl of W.pool || []) pl.intensity = pl.userData.i * (0.25 + 0.75 * k);
@@ -2944,7 +2811,6 @@ function portreOdasi() {
   G.shadowSpan = 8; G.shadowAt = [0, 0];
 }
 function peron() {
-  // Tren kalkıyor (s. 170-172): alçak güneşe karşı buhar, pencerede küçük kız, peronda el sallayan Raif.
   ortam({
     sky: ['#6f8cae', '#f2cf9c', '#4a4034'], anti: '#a9b0b8', sun: V(0.4, 0.3, -0.86), sunCol: '#ffc27e', cloud: 0.45, fog: ['#cfb898', 0.0058], alcak: 0.012, sisI: 0.55,
     hemi: ['#b0c2de', '#6a5642', 0.95], gunes: ['#ffc98c', 3.8], envI: 0.55, exposure: 0.8, lambalar: true, uzunGolge: true, hale: { r: 2.6, k: 0.22 },
@@ -2957,13 +2823,12 @@ function peron() {
   for (const s of [-1, 1]) track(s * 6.2, -240, 100, -1.0);
   for (const x of [12, 17]) track(x, -200, 90, -1.0);
   for (const [x, z, c] of [[17, -44, '#6e4030'], [17, -35.6, '#5c4a38'], [17, -27.2, '#6e4030'], [17, 2, '#5a4436'], [17, 10.4, '#6e4030'], [12, -78, '#5c4a38'], [12, -69.6, '#6e4030']]) yukVagonu(x, z, c, -1.0);
-  building({ x: 30, z: -20, w: 34, d: 9, h: 6, ry: -PI / 2, floors: 1, wallMat: M.moloz('#cbb994'), roof: 'gable', roofH: 2.2, eave: 0.8, bay: 4.2, plinth: 0.4 }); // yük ambarı
+  building({ x: 30, z: -20, w: 34, d: 9, h: 6, ry: -PI / 2, floors: 1, wallMat: M.moloz('#cbb994'), roof: 'gable', roofH: 2.2, eave: 0.8, bay: 4.2, plinth: 0.4 });
   building({ x: 33, z: 24, w: 12, d: 9, h: 8, ry: -PI / 2, floors: 2, color: '#dcc8a6', roof: 'hip', eave: 0.8, bay: 3 });
   for (const [x, z] of [[26, 9], [27, 40], [28, -46], [40, -60], [44, 6], [31, -72], [46, -30], [38, 52]]) tree(x, z, 1.1 + (x % 3) * 0.12);
   poles(22, 60, -140);
-  cyl(steel, null, 24.5, 4.5, -7, 0.35, 10); put(CYL, M.paint('#7a6a58'), null, 24.5, 9.5, -7, 4.2, 2.6, 4.2); put(CONE, M.paint('#5a4c40'), null, 24.5, 11.4, -7, 4.7, 1.2, 4.7); // su kulesi
+  cyl(steel, null, 24.5, 4.5, -7, 0.35, 10); put(CYL, M.paint('#7a6a58'), null, 24.5, 9.5, -7, 4.2, 2.6, 4.2); put(CONE, M.paint('#5a4c40'), null, 24.5, 11.4, -7, 4.7, 1.2, 4.7);
   hill(210, -90, 150, 46, '#b0a07c'); hill(240, 60, 160, 58, '#a89876'); hill(130, -290, 160, 44, '#b0a07c');
-  // dökme demir sütunlar, kafes kirişler ve çelik-cam saçak
   const glassR = mat('camcati', () => std({ color: '#c9d4d6', roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 1.5 }));
   for (let zz = -92; zz <= 44; zz += 9) {
     cyl(iron, null, 0, 2.3, zz, 0.15, 4.6);
@@ -2983,7 +2848,6 @@ function peron() {
     put(BOX, glassR, null, s * 2.5, 5.22, -24, 5.3, 0.02, 142, 0, 0, -s * 0.197, false);
     bx(steel, null, s * 5.05, 4.62, -24, 0.18, 0.14, 142);
   }
-  // saat, banklar, bavullar
   bx(iron, null, 0, 3.55, -6, 0.3, 0.5, 0.3);
   for (const s of [-1, 1]) { cyl(M.paint('#22201c'), null, 0, 3.0, -6 + s * 0.13, 0.5, 0.16); put(CYL, M.clock(), null, 0, 3.0, -6 + s * 0.22, 0.88, 0.02, 0.88, PI / 2, 0, 0); }
   for (let zz = -80; zz < 40; zz += 18) { bench(-1.6, zz + 4, PI / 2); bench(1.6, zz + 13, -PI / 2); }
@@ -2995,7 +2859,7 @@ function peron() {
     collide(-2.9, zz + 0.3, 0.9, 1.4);
   }
   for (const zz of [-30, 12]) { const F = frameAt(-2.6, 0, zz, 0.2); for (const [a, b, c] of [[0.5, 0.3, 0.8], [0.4, 0.35, 0.55], [0.3, 0.75, 0.45]]) bx(M.wood('#6e5236'), F, 0, b, 0, c, a, 0.5); collide(-2.6, zz, 1, 1); }
-  for (const zz of [-60, 24]) { // istasyon adı levhası
+  for (const zz of [-60, 24]) {
     for (const s of [-1, 1]) cyl(iron, null, s * 1.2, 1.4, zz, 0.05, 2.8, CYL6);
     put(BOX, signMat('ANKARA', '#1f2a3a', '#efe6d0'), null, 0, 2.7, zz, 3.0, 0.6, 0.08);
     collide(0, zz, 2.6, 0.3);
@@ -3009,7 +2873,7 @@ function peron() {
   const tren = hareketli(() => {
     loco(6.2, -21, -1.0);
     for (let k = 0; k < 3; k++) coach(6.2, -0.8 + k * 19.8, -1.0);
-    kiz = kisi({ tip: 'kadin', palto: '#a8323a', sapka: 'bere', sapkaRenk: '#f0e2c4', boy: 0.66, kambur: 0.8, golge: false }, 4.87, -2.8, -PI / 2, 0.94); // pencereden sarkan çocuk
+    kiz = kisi({ tip: 'kadin', palto: '#a8323a', sapka: 'bere', sapkaRenk: '#f0e2c4', boy: 0.66, kambur: 0.8, golge: false }, 4.87, -2.8, -PI / 2, 0.94);
     ekle(C.duman(G.r, [
       { x: 6.2, y: 3.4, z: -25.4, n: 64, omur: 9, hiz: [-0.1, 2.0, 1.7], r0: 1.4, r1: 9.5, a: 1 },
       ...[-26.6, -23, -19.6].flatMap((z) => [-1, 1].map((s) => ({ x: 6.2 + s * 1.3, y: -0.4, z, n: 16, omur: 6, hiz: [s * 0.5, 0.45, 1.3], r0: 0.9, r1: 5.4, a: 0.7 }))),
@@ -3017,19 +2881,19 @@ function peron() {
     ], { renk: '#ffefd4', alt: '#a68d76', k: 1.2 }));
   });
   const raif = kisi({ ...RAIF, palto: '#4a443c' }, 3.1, -7, 0.4);
-  G.canli.push((t) => { // önce bekler, sonra ağır ağır hızlanıp uzaklaşır; peronda yalnız Raif kalır
+  G.canli.push((t) => {
     const u = Math.max(0, t - 7), s = u < 26 ? 0.055 * u * u : 0.055 * 676 + (u - 26) * 2.86, k = yumusa((s - 90) / -30 + 1);
     tren.position.z = -s; tren.visible = s < 210;
     kiz.dur(t); elSalla(kiz, 1, t * 1.15, 1);
-    raif.dur(t, 2); raif.g.rotation.y = Math.atan2(1.76, 4 - s); // gözü hep penceredeki çocukta
+    raif.dur(t, 2); raif.g.rotation.y = Math.atan2(1.76, 4 - s);
     elSalla(raif, 0, t, yumusa((t - 2.5) / 1.2) * k);
     an.set(3.1, 2.4, -7);
   });
-  duran({ palto: '#22304a', pantolon: '#1c263a', sapka: 'kasket', sapkaRenk: '#a8221c', atki: '#22304a' }, -2.4, -13, 0.9); // hareket memuru
+  duran({ palto: '#22304a', pantolon: '#1c263a', sapka: 'kasket', sapkaRenk: '#a8221c', atki: '#22304a' }, -2.4, -13, 0.9);
   duran({ tip: 'kadin', palto: '#5d5148', sapka: 'klos', sapkaRenk: '#3a322c' }, 2.7, -17.5, PI / 2 + 0.3);
   ekle(C.toz(r, 260 * az(), () => [(r() - 0.5) * 9, 0.3 + r() * 4, -14 + r() * 22], { boy: 0.01, renk: '#ffd8a0', k: 0.7 }));
   building({ x: -21, z: -20, w: 140, d: 10, h: 10, y: -1, ry: PI / 2, floors: 2, wallMat: M.stone('#e2d5ba'), roof: 'flat', bay: 3, winW: 1.6, door: false, chimneys: 0, consoles: true });
-  for (const zz of [-22, -10, 2, 14]) { // saçaktan sarkan lambalar
+  for (const zz of [-22, -10, 2, 14]) {
     cyl(M.iron('#22201d'), null, 0, 4.25, zz, 0.015, 0.7, CYL6);
     put(HEXCONE, M.iron('#22201d'), null, 0, 3.92, zz, 0.42, 0.2, 0.42);
     put(SPH, M.emit('#ffc98a', 2.6), null, 0, 3.8, zz, 0.17, 0.17, 0.17, 0, 0, 0, false);
@@ -3045,19 +2909,18 @@ function peron() {
   G.shadowSpan = 70; G.shadowAt = [0, -20];
 }
 
-// Ulus Zafer Anıtı (1927): at üstünde Atatürk, kaidenin önünde iki asker, arkada mermi taşıyan köylü kadın.
 function zaferAniti() {
   const br = mat('tunc', () => std({ color: '#5b4630', metalness: 0.75, roughness: 0.42 })), F = frameAt(0, 6.05, -4, -PI / 2).multiply(new T.Matrix4().makeScale(1.35, 1.35, 1.35));
   const k = (x, y, z, sx, sy, sz, rx = 0, rz = 0) => put(SPH, br, F, x, y, z, sx, sy, sz, rx, 0, rz), c = (x, y, z, d, h, rx = 0, rz = 0) => put(CYL, br, F, x, y, z, d, h, d, rx, 0, rz);
   bx(br, F, 0, 0.04, 0, 1.0, 0.08, 2.9);
-  k(0, 1.42, 0, 0.62, 0.7, 1.85); k(0, 1.5, 0.62, 0.56, 0.78, 0.74); k(0, 1.5, -0.62, 0.64, 0.76, 0.8); // gövde, göğüs, sağrı
-  put(CYL, br, F, 0, 2.02, 0.98, 0.26, 0.95, 0.44, 0.62, 0, 0); k(0, 2.36, 1.44, 0.22, 0.3, 0.68, 0.85); k(0, 2.12, 0.86, 0.12, 0.95, 0.34, 0.62); // boyun, baş, yele
+  k(0, 1.42, 0, 0.62, 0.7, 1.85); k(0, 1.5, 0.62, 0.56, 0.78, 0.74); k(0, 1.5, -0.62, 0.64, 0.76, 0.8);
+  put(CYL, br, F, 0, 2.02, 0.98, 0.26, 0.95, 0.44, 0.62, 0, 0); k(0, 2.36, 1.44, 0.22, 0.3, 0.68, 0.85); k(0, 2.12, 0.86, 0.12, 0.95, 0.34, 0.62);
   for (const s of [-1, 1]) put(CONE, br, F, s * 0.07, 2.62, 1.22, 0.08, 0.18, 0.08);
   for (const [x, z] of [[-0.2, 0.62], [-0.2, -0.72], [0.2, -0.86]]) { c(x, 0.85, z, 0.2, 0.75); c(x, 0.38, z - 0.03, 0.13, 0.68); c(x, 0.1, z, 0.2, 0.12); }
-  c(0.2, 1.06, 0.9, 0.18, 0.62, 1.15); c(0.2, 0.74, 1.12, 0.12, 0.56, -0.25); // kalkık ön ayak
+  c(0.2, 1.06, 0.9, 0.18, 0.62, 1.15); c(0.2, 0.74, 1.12, 0.12, 0.56, -0.25);
   k(0, 1.2, -1.12, 0.18, 1.0, 0.24, -0.25);
-  put(CYL, br, F, 0, 2.2, -0.08, 0.42, 0.78, 0.3); k(0, 2.55, -0.08, 0.52, 0.24, 0.32); k(0, 2.8, -0.04, 0.23, 0.29, 0.25); put(CYL, br, F, 0, 2.97, -0.05, 0.27, 0.17, 0.27); // binici, kalpak
-  put(CONE, br, F, 0, 1.98, -0.3, 0.86, 1.1, 0.7); // pelerin
+  put(CYL, br, F, 0, 2.2, -0.08, 0.42, 0.78, 0.3); k(0, 2.55, -0.08, 0.52, 0.24, 0.32); k(0, 2.8, -0.04, 0.23, 0.29, 0.25); put(CYL, br, F, 0, 2.97, -0.05, 0.27, 0.17, 0.27);
+  put(CONE, br, F, 0, 1.98, -0.3, 0.86, 1.1, 0.7);
   for (const s of [-1, 1]) { c(s * 0.34, 1.62, 0.16, 0.19, 0.62, -0.95, s * 0.12); c(s * 0.38, 1.16, 0.32, 0.15, 0.62, 0.12); c(s * 0.3, 2.3, 0.12, 0.13, 0.56, -0.8); }
   const heykel = (o, x, y, z, ry, s, duz = 1) => {
     const f = C.insan({ ...o, golge: false }); f.g.position.set(x, y, z); f.g.rotation.y = ry; f.g.scale.set(s, s, s * duz);
@@ -3068,23 +2931,21 @@ function zaferAniti() {
   const a1 = heykel(as, -3.35, 1.15, -1.5, -0.35, 1.28), a2 = heykel(as, 3.35, 1.15, -1.5, 0.35, 1.28), kd = heykel({ tip: 'kadin', sapka: 'ortu' }, 0, 1.15, -6.9, PI, 1.28);
   a1.kol[1].rotation.set(-1.2, 0, 0.2); a2.kol[0].rotation.set(-2.5, 0, -0.2); a2.bac[0].rotation.x = -0.3; kd.kol[1].rotation.set(-2.6, 0, 0.3);
   cyl(br, null, -3.1, 2.4, -1.0, 0.03, 2.6, CYL6); put(CYL, br, null, 0.32, 3.45, -6.9, 0.26, 0.7, 0.26, 0, 0, PI / 2);
-  bx(br, null, 0, 3.4, -2.27, 3.7, 2.1, 0.06); // kabartma: yürüyen kalabalık
+  bx(br, null, 0, 3.4, -2.27, 3.7, 2.1, 0.06);
   for (let i = 0; i < 6; i++) { const f = heykel(i % 3 === 2 ? { tip: 'kadin', sapka: 'ortu' } : as, -1.45 + i * 0.58, 2.44, -2.2, PI / 2, 1.02 + (i % 2) * 0.06, 0.9); f.yuru(i * 0.4, 1, 0.45); f.g.scale.x = 0.25; }
 }
-// Kapalı yük vagonu.
 function yukVagonu(x, z, renk, y = 0) {
   const w = M.wood(renk), d = M.iron('#2b2927');
   bx(w, null, x, y + 2.25, z, 2.6, 2.3, 7.6); put(CYL, M.paint('#5a5650'), null, x, y + 3.4, z, 2.7, 7.8, 0.7, PI / 2, 0, 0); bx(d, null, x, y + 1.0, z, 2.4, 0.22, 8);
   for (const s of [-1, 1]) { bx(M.wood('#4e3427'), null, x + s * 1.31, y + 2.2, z, 0.05, 2.0, 2.0); for (const u of [-3.7, -1.9, 1.9, 3.7]) bx(d, null, x + s * 1.31, y + 2.25, z + u, 0.05, 2.3, 0.1); for (const u of [-2.4, 2.4]) put(CYL, d, null, x + s * 0.76, y + 0.92, z + u, 0.9, 0.12, 0.9, 0, 0, PI / 2); }
 }
-// Ay-yıldızlı bayrak; ölçüler kanundaki oranlarla (boy = 1,5 x en) çizilir, kumaş rüzgârda dalgalanır.
 function bayrak(x, y, z, w) {
   const m = mat('bayrak', () => {
     const c = document.createElement('canvas'), h = 512; c.width = h * 1.5; c.height = h;
     const g = c.getContext('2d'), daire = (cx, rr, renk) => { g.fillStyle = renk; g.beginPath(); g.arc(cx, h / 2, rr, 0, PI * 2); g.fill(); };
     g.fillStyle = '#d3161f'; g.fillRect(0, 0, c.width, h);
     daire(h * 0.5, h * 0.25, '#fff'); daire(h * 0.5625, h * 0.2, '#d3161f');
-    const sx = h * (0.5625 - 0.2 + 1 / 3 + 0.125), R = h * 0.125; // yıldız: iç dairenin solundan 1/3 en uzakta
+    const sx = h * (0.5625 - 0.2 + 1 / 3 + 0.125), R = h * 0.125;
     g.fillStyle = '#fff'; g.beginPath();
     for (let k = 0; k < 10; k++) { const a = PI + (k * PI) / 5, q = k % 2 ? R * 0.382 : R; g.lineTo(sx + Math.cos(a) * q, h / 2 + Math.sin(a) * q); }
     g.fill();

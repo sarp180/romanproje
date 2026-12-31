@@ -8,10 +8,9 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ACCENT = '#9E3B24';
   let current = 0;
-  let layer = 'olay'; // seçilen okuma katmanı duraklar arasında korunur
+  let layer = 'olay';
   const pad2 = (n) => String(n).padStart(2, '0');
   const people = Object.fromEntries((D.karakterler || []).map((k) => [k.id, k]));
-  // İki durak arası kuş uçuşu mesafe (km), koordinatlardan hesaplanır.
   const km = (a, b) => {
     const R = 6371, r = Math.PI / 180, dl = (b[0] - a[0]) * r, dn = (b[1] - a[1]) * r;
     const h = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) ** 2;
@@ -22,28 +21,22 @@
 
   const baseUrl = D.siteUrl || location.href.split(/[?#]/)[0];
   const stopUrl = (n) => `${baseUrl}?durak=${n}`;
-  // Anahtarsız Google gömme adresleri: 360° panorama ve yedek uydu görünümü.
   const panoEmbed = (s) => s.streetViewEmbedUrl ||
     `https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d${s.koordinat[0]}!2d${s.koordinat[1]}!3f0!4f0!5f1`;
   const satEmbed = (s) => `https://www.google.com/maps/embed?origin=mfe&pb=!1m4!2m1!1s${s.koordinat[0]},${s.koordinat[1]}!5e1!6i17`;
   const mapsLink = (s) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${s.koordinat[0]},${s.koordinat[1]}`;
-  // QR'lar ancak herkese açık bir adreste telefondan açılır.
   const isLocalFile = !D.siteUrl && (location.protocol === 'file:' || /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname));
 
-  // ---------- Notlar (localStorage) ----------
   const noteKey = (n) => `storymap:${D.kitap.id}:${stops[n - 1].id}`;
   const store = {
     get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
   };
 
-  // ---------- Başlık ----------
   document.title = `${D.kitap.ad} · ${D.proje.altBaslik}`;
   $('#book-title').textContent = D.kitap.ad;
   $('#book-author').textContent = D.kitap.yazar;
 
-  // ---------- Harita ----------
-  // CARTO Positron artık anahtar istiyor; anahtar yoksa OSM altlığı CSS ile Positron tonuna yaklaştırılır.
   const tiles = () => D.cartoKey
     ? L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(D.cartoKey)}`, {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
@@ -61,13 +54,11 @@
   const route = stops.map((s) => s.koordinat);
   const routeBounds = () => L.latLngBounds(route);
 
-  // Birbirine çok yakın duraklar uzak görünümde tek işaretçide toplanır (ör. "3 · 4 · 5").
   const groups = [];
   stops.forEach((s, i) => {
     const g = groups.find((g) => km(g.at, s.koordinat) < 30);
     g ? g.nums.push(i + 1) : groups.push({ at: s.koordinat, nums: [i + 1] });
   });
-  // Rota iki katman: soluk bir iz ve üstünde terakota noktalı yol (renkler CSS'ten, temaya uyar).
   const addRoute = (m) => {
     L.polyline(route, { className: 'route-track', color: '#1C1B18', weight: 5, opacity: 0.08, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(m);
     L.polyline(route, { className: 'route-line', color: ACCENT, weight: 2, opacity: 0.9, dashArray: '0.1 7', lineCap: 'round', interactive: false }).addTo(m);
@@ -113,7 +104,6 @@
     };
     map.on('zoomend', syncLayers);
 
-    // Şehir seçici: romanın geçtiği şehirler arasında geçiş. Tek olaylı şehirde o olaya gider, çok olaylıda şehri çerçeveler.
     const cities = [...new Set(stops.map((s) => s.sehir).filter(Boolean))];
     const cityBar = new (L.Control.extend({
       onAdd() {
@@ -138,7 +128,6 @@
     function syncCities() {
       cityBar.querySelectorAll('[data-city]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.city === cityOf(current)));
     }
-    // Şehir değiştiğinde haritada kısa bir yolculuk işareti.
     const journeyEl = L.DomUtil.create('p', 'journey', map.getContainer());
     journeyEl.setAttribute('aria-hidden', 'true');
     let journeyT;
@@ -149,7 +138,6 @@
       journeyT = setTimeout(() => journeyEl.classList.remove('is-on'), 2600);
     }
 
-    // Haritanın köşesindeki arşiv etiketi: aktif durağın yeri ve dönemi.
     const archive = new (L.Control.extend({
       onAdd() { const d = L.DomUtil.create('div', 'archive-label'); d.setAttribute('aria-hidden', 'true'); return d; }
     }))({ position: 'topleft' }).addTo(map).getContainer();
@@ -159,7 +147,6 @@
         ? `<span class="archive-no">Kayıt ${String(n).padStart(2, '0')}</span><span class="archive-place">${esc(s.yer)}</span><span class="archive-time">${esc(s.zaman)}</span>`
         : `<span class="archive-no">${N} durak</span><span class="archive-place">${esc(D.kitap.ad)}</span><span class="archive-time">${esc((D.kitap.kunye?.donemler || [D.kitap.donem]).join(' · '))}</span>`;
     };
-    // Kapak görünümünde rota, sol üstteki arşiv etiketinin altında kalmasın.
     const coverPad = { paddingTopLeft: [32, 96], paddingBottomRight: [56, 32] };
     map.fitBounds(routeBounds(), coverPad);
     syncLayers();
@@ -177,7 +164,6 @@
       }
     };
   }
-  // Harita kütüphanesi hiçbir adresten yüklenemezse duraklar haritasız okunmaya devam eder.
   function createNoMap() {
     $('#map').innerHTML = '<p class="map-missing">Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile; durakları haritasız da okuyabilirsin.</p>';
     $('#map-toggle').hidden = true;
@@ -185,9 +171,7 @@
   }
   const mapView = window.L ? createMap() : createNoMap();
 
-  // ---------- Hikâye paneli ----------
   const story = $('#story');
-
 
   const coverHTML = () => `
     <article class="cover">
@@ -250,7 +234,6 @@
       </section>`;
   };
 
-  // Durağın sonunda bir sonraki olaya köprü: şehir değişiyorsa yolculuk ve mesafe gösterilir.
   const nextHTML = (n) => {
     if (n >= N) return `
       <aside class="next-stop is-end">
@@ -374,7 +357,6 @@
     </article>`;
   };
 
-  // Henüz yazılmamış son not: sayfa kapanırken ya da durak değişirken hemen kaydedilir.
   let saveNote = null;
   addEventListener('pagehide', () => saveNote?.());
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNote?.(); });
@@ -445,11 +427,10 @@
   };
 
   const makeQR = (el, text, size) => {
-    if (!window.QRCode) { el.classList.add('qr-missing'); el.textContent = text; return; } // kütüphane yüklenemediyse adres yazıyla gösterilir
+    if (!window.QRCode) { el.classList.add('qr-missing'); el.textContent = text; return; }
     new QRCode(el, { text, width: size, height: size, colorDark: '#260D12', colorLight: '#F0E9DE', correctLevel: QRCode.CorrectLevel.M });
   };
 
-  // ---------- Gezinme ----------
   const ticks = $('#ticks');
   ticks.innerHTML = stops.map((s, i) => `<li><button type="button" data-go="${i + 1}"><span class="tl-node"></span><span class="tl-note"></span></button></li>`).join('');
   const visitedKey = `storymap:${D.kitap.id}:gezilen`;
@@ -493,7 +474,6 @@
     updateTimeline();
     mapView.setArchive(n);
 
-    // Her durak tarayıcı geçmişine yazılır: telefonun geri tuşu siteden çıkarmaz, önceki durağa döner.
     const url = new URL(location.href);
     n ? url.searchParams.set('durak', n) : url.searchParams.delete('durak');
     if (!initial) for (const k of ['sv', 'donem', 'poster']) url.searchParams.delete(k);
@@ -524,17 +504,11 @@
     if (e.key === 'ArrowLeft') go(current - 1);
   });
 
-
-  // ---------- Açılış sekansı ----------
-  // Koyu kırmızı ilk ekran; dokununca sarı metinler sırayla sağa sola süzülür, ortada cümleler gelir,
-  // ekran kararır ve 1. durak açılır. Her adım bir öncekinin bitmesini bekler: ekranda aynı anda tek metin olur.
   const intro = $('#intro');
   const I = D.introSequence;
   const EASE = 'cubic-bezier(0.33, 0, 0.2, 1)';
   let introRun = 0;
   const live = new Set();
-  // Hareket Web Animations ile: sayfanın genel "hareketi azalt" CSS kuralı bunu kapatmaz.
-  // Hareket azaltılmışsa kayma yapılmaz, yalnızca solma kalır; sıra ve süreler aynıdır.
   function play(el, frames, ms, easing = EASE) {
     const a = el.animate(frames, { duration: ms, easing, fill: 'forwards' });
     live.add(a);
@@ -583,7 +557,7 @@
 
       const lines = I.ortada || [];
       for (const [i, c] of lines.entries()) {
-        const last = i === lines.length - 1; // son cümle açılış başlığının harfleriyle döner
+        const last = i === lines.length - 1;
         line.textContent = c;
         line.classList.toggle('is-final', last);
         const y = (v) => `translate(-50%, calc(-50% + ${reduceMotion ? 0 : v}px))`;
@@ -595,10 +569,9 @@
         await pause(200, id);
       }
       await finishIntro(id, 1600);
-    } catch { /* atlandı */ }
+    } catch {}
   }
 
-  // Kararma; arkada harita ve 1. durak hazırlanır, sonra siyah perde açılır.
   async function finishIntro(id, dark) {
     intro.dataset.closing = '';
     await play($('.intro-veil', intro), [{ opacity: 0 }, { opacity: 1 }], dark, 'ease-in-out');
@@ -632,7 +605,6 @@
   $('#intro-skip').addEventListener('click', skipIntro);
   intro.addEventListener('cancel', (e) => { e.preventDefault(); skipIntro(); });
 
-  // ---------- Sergi posteri ----------
   const poster = $('#poster');
   const page = $('#poster-page');
   const stage = $('#poster-stage');
@@ -694,7 +666,6 @@
     if (posterMap) { posterMap.invalidateSize(); posterMap.fitBounds(routeBounds(), { padding: [40, 40] }); }
   };
 
-  // Önizleme, poster sayfasını gerçek mm boyutunda kurar ve ekrana sığdırmak için ölçekler.
   const fitStage = () => {
     page.style.transform = '';
     const w = page.offsetWidth, h = page.offsetHeight;
@@ -726,11 +697,8 @@
   $('#print-poster').addEventListener('click', () => window.print());
   poster.querySelectorAll('input[name="size"]').forEach((r) => r.addEventListener('change', () => setSize(r.value)));
   addEventListener('resize', () => { if (!poster.hidden) fitStage(); });
-  // Not: Ctrl+P de posteri açar ama harita karoları yüklenmeden baskı başlayabilir; en sağlıklısı "Yazdır / PDF" butonu.
   addEventListener('beforeprint', () => { if (poster.hidden) openPoster(); });
 
-  // ---------- Araştırma verisi (CSV) ----------
-  // Excel'in Türkçe ayarı için ';' ayırıcı ve UTF-8 BOM; '=' vb. ile başlayan hücreler formül sayılmasın diye "'" eklenir.
   const csvCell = (v) => {
     let t = String(v ?? '');
     if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
@@ -759,7 +727,6 @@
   };
   document.addEventListener('click', (e) => { if (e.target.closest('[data-export]')) downloadCSV(); });
 
-  // ---------- 360° görüntüleyici ----------
   const viewer = $('#viewer');
   const frame = $('#viewer-frame');
   let viewerStop = null;
@@ -784,14 +751,13 @@
   viewer.addEventListener('close', () => { frame.src = 'about:blank'; $('#sv-open')?.focus(); });
   viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
 
-  // ---------- Dönemde Gez (Three.js sahnesi; ilk açılışta yüklenir) ----------
   async function openEra(n, btn) {
     const label = btn.querySelector('span');
     const text = label.textContent;
     btn.setAttribute('aria-busy', 'true');
     label.textContent = 'Sahne hazırlanıyor…';
     try {
-      const m = await import('./sahne.js?v=16');
+      const m = await import('./sahne.js?v=18');
       await m.openScene(stops[n - 1], { kitap: D.kitap.ad, yazar: D.kitap.yazar, onClose: () => btn.isConnected && btn.focus() });
       label.textContent = text;
     } catch (err) {
@@ -805,7 +771,6 @@
     }
   }
 
-  // ---------- Tema (varsayılan koyu; açık tema seçilebilir) ----------
   const themeBtn = $('#theme-toggle');
   const applyTheme = (dark) => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -820,10 +785,8 @@
     store.set('storymap:tema', dark ? 'dark' : 'light');
   });
 
-  // ---------- Başlangıç ----------
   const params = new URLSearchParams(location.search);
   go(stopFromUrl(), { initial: true });
-  // Açılış yalnızca sitenin ana adresinde oynar; QR ya da durak bağlantısıyla gelen doğrudan durağa iner.
   if (D.introSequence && !['durak', 'poster', 'sv', 'donem'].some((k) => params.has(k))) openIntro();
   if (params.has('poster')) openPoster();
   else if (params.has('sv') && current) openViewer(current);
